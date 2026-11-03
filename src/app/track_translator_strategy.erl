@@ -8,12 +8,7 @@
         track_translator:track_translator()
     ).
 make(<<"csv">>) ->
-    either:right(
-        #{
-            import => fun track_csv:import/1,
-            export => fun track_csv:export/1
-        }
-    );
+    either:right(track_csv:make());
 make(_) ->
     either:left({error, unknown_format}).
 
