@@ -44,7 +44,7 @@ summary(Tracks) ->
     StatTable =
         maps:map(
             fun({_Date, _Task}, Tracks2) ->
-                lists:sum([track:seconds(Track) || Track <- Tracks2])
+                lists:sum([track:hours(Track) || Track <- Tracks2])
             end,
             GrouppedByDateByTask
         ),
