@@ -27,6 +27,11 @@
     ok.
 %%--------------------------------------------------------------------
 summary(Tracks) ->
+    %% TODO
+    % groupped_by_date_task()
+    % stat_table_by_date_task()
+    % stat_table_by_task()
+
     GrouppedByDateByTask =
         lists:foldl(
             fun(Track, Acc) ->
@@ -130,6 +135,7 @@ list_max_(F, [H | T], Acc) ->
 -include_lib("eunit/include/eunit.hrl").
 
 some_test() ->
+    %% TODO make_track
     MakeTrack =
         fun(Args = #{}) ->
             Defaults =
