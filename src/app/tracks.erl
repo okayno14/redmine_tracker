@@ -3,6 +3,11 @@
 -include_lib("kernel/include/logger.hrl").
 -include_lib("redmine_tracker/include/track.hrl").
 
+%% clean functions
+-export([
+    summary/1
+]).
+
 %% dirty functions
 -export([
     all_sorted_by_timestamp_start/0,
@@ -14,6 +19,55 @@
 
 -eqwalizer({nowarn_function, from_csv_all/2}).
 -eqwalizer({nowarn_function, all/0}).
+
+%%--------------------------------------------------------------------
+%% @doc
+%% @end
+-spec summary(Tracks :: [track:track()]) ->
+    ok.
+%%--------------------------------------------------------------------
+summary(Tracks) ->
+    GrouppedByDateByTask =
+        lists:foldl(
+            fun(Track, Acc) ->
+                maps:update_with(
+                    %% TODO заменить на обычный метод
+                    {_Date = begin_date(Track), _Task = maps:get(task, track:to_map(Track))},
+                    fun(L) -> [Track | L] end,
+                    [Track],
+                    Acc
+                )
+            end,
+            #{},
+            Tracks
+        ),
+    StatTable =
+        maps:map(
+            fun({_Date, _Task}, Tracks2) ->
+                lists:sum([track:seconds(Track) || Track <- Tracks2])
+            end,
+            GrouppedByDateByTask
+        ),
+
+    Total =
+        maps:fold(
+            fun({_Date, Task}, V, Acc) ->
+                maps:update_with(
+                    Task,
+                    fun(L) -> [V | L] end,
+                    [V],
+                    Acc
+                )
+            end,
+            #{},
+            StatTable
+        ),
+    Total2 = maps:map(fun(_Task, L) -> lists:sum(L) end, Total),
+    {Total2, StatTable}.
+
+begin_date(Track) ->
+    element(1, track:ts_begin(Track)).
+%%--------------------------------------------------------------------
 
 %%--------------------------------------------------------------------
 %% TODO переименовать, надо ли внурь track запихать функцию
@@ -67,4 +121,57 @@ list_max_(F, [H | T], Acc) ->
         eq -> list_max_(F, T, H);
         lt -> list_max_(F, T, Acc)
     end.
+
+%%%===================================================================
+%%% Tests
+%%%===================================================================
+
+-ifdef(TEST).
+-include_lib("eunit/include/eunit.hrl").
+
+some_test() ->
+    MakeTrack =
+        fun(Args = #{}) ->
+            Defaults =
+                #{
+                    project_id => ~"test_project",
+                    activity => {1, ~"Code"},
+                    state => finished,
+                    desc => ~"test"
+                },
+            track:from_map(maps:merge(Defaults, Args))
+        end,
+    L =
+        [
+            MakeTrack(#{
+                id => 1,
+                task => ~"228",
+                timestamp_begin => {{2026, 07, 19}, {10, 00, 00}},
+                timestamp_end => {{2026, 07, 19}, {10, 30, 00}}
+            }),
+            MakeTrack(#{
+                id => 2,
+                task => ~"228",
+                timestamp_begin => {{2026, 07, 19}, {11, 00, 00}},
+                timestamp_end => {{2026, 07, 19}, {11, 30, 00}}
+            }),
+            MakeTrack(#{
+                id => 3,
+                task => ~"322",
+                timestamp_begin => {{2026, 07, 19}, {18, 00, 00}},
+                timestamp_end => {{2026, 07, 19}, {18, 30, 00}}
+            })
+        ],
+    ?assertEqual(
+        {
+            #{~"228" => 1.0, ~"322" => 0.5},
+            #{
+                {{2026, 07, 19}, ~"228"} => 1.0,
+                {{2026, 07, 19}, ~"322"} => 0.5
+            }
+        },
+        tracks:summary(L)
+    ).
+
+-endif.
 
