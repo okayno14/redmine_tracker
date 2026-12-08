@@ -22,7 +22,7 @@
     new/8,
     validate/1,
     ts_begin/1,
-    seconds/1,
+    hours/1,
     is_timestamps_at_one_date/2,
     is_timestamps_positive/2,
     id/1,
@@ -450,13 +450,13 @@ validate_desc(Desc) when is_binary(Desc) -> [];
 validate_desc(Desc) -> [{error, {desc, Desc, <<"desc is not a binary">>}}].
 %%--------------------------------------------------------------------
 
-seconds(Track = #track{}) ->
+hours(Track = #track{}) ->
     #track{timestamp_begin = TsBegin, timestamp_end = TsEnd} = Track,
-    seconds(TsBegin, TsEnd).
+    hours(TsBegin, TsEnd).
 
--spec seconds(TsBegin :: calendar:datetime(), TsEnd :: calendar:datetime()) ->
+-spec hours(TsBegin :: calendar:datetime(), TsEnd :: calendar:datetime()) ->
     Seconds :: float().
-seconds(TsBegin, TsEnd) ->
+hours(TsBegin, TsEnd) ->
     Hours =
         (calendar:datetime_to_gregorian_seconds(TsEnd) -
             calendar:datetime_to_gregorian_seconds(TsBegin)) / 3600,
@@ -474,7 +474,7 @@ is_timestamps_at_one_date(Track2, TsEnd) ->
     boolean().
 %%--------------------------------------------------------------------
 is_timestamps_positive(Track2, TsEnd) ->
-    seconds(Track2#track.timestamp_begin, TsEnd) > 0.
+    hours(Track2#track.timestamp_begin, TsEnd) > 0.
 %%--------------------------------------------------------------------
 
 id(Track) ->
@@ -628,10 +628,9 @@ to_xml(Track, UserId, Format) ->
                             {issue_id, [erlang:binary_to_list(Task)]},
                             {activity_id, [erlang:integer_to_list(ActivityID)]},
                             {user_id, [erlang:integer_to_list(UserId)]},
-                            %% TODO hours?
                             {hours, [
                                 erlang:float_to_list(
-                                    seconds(TsBegin, TsEnd),
+                                    hours(TsBegin, TsEnd),
                                     [{decimals, 1}]
                                 )
                             ]},
