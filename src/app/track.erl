@@ -22,6 +22,7 @@
     new/8,
     validate/1,
     ts_begin/1,
+    seconds/1,
     is_timestamps_at_one_date/2,
     is_timestamps_positive/2,
     id/1,
@@ -449,6 +450,18 @@ validate_desc(Desc) when is_binary(Desc) -> [];
 validate_desc(Desc) -> [{error, {desc, Desc, <<"desc is not a binary">>}}].
 %%--------------------------------------------------------------------
 
+seconds(Track = #track{}) ->
+    #track{timestamp_begin = TsBegin, timestamp_end = TsEnd} = Track,
+    seconds(TsBegin, TsEnd).
+
+-spec seconds(TsBegin :: calendar:datetime(), TsEnd :: calendar:datetime()) ->
+    Seconds :: float().
+seconds(TsBegin, TsEnd) ->
+    Hours =
+        (calendar:datetime_to_gregorian_seconds(TsEnd) -
+            calendar:datetime_to_gregorian_seconds(TsBegin)) / 3600,
+    round(Hours * 100) / 100.
+
 %%--------------------------------------------------------------------
 is_timestamps_at_one_date(Track2, TsEnd) ->
     {{Y1, M1, D1}, _} = Track2#track.timestamp_begin,
@@ -615,10 +628,12 @@ to_xml(Track, UserId, Format) ->
                             {issue_id, [erlang:binary_to_list(Task)]},
                             {activity_id, [erlang:integer_to_list(ActivityID)]},
                             {user_id, [erlang:integer_to_list(UserId)]},
+                            %% TODO hours?
                             {hours, [
-                                erlang:float_to_list(seconds(TsBegin, TsEnd), [
-                                    {decimals, 1}
-                                ])
+                                erlang:float_to_list(
+                                    seconds(TsBegin, TsEnd),
+                                    [{decimals, 1}]
+                                )
                             ]},
                             {comments, [unicode:characters_to_list(Desc)]},
                             {spent_on, [
@@ -643,12 +658,6 @@ to_xml(Track, UserId, Format) ->
         ],
         []
     ).
-
--spec seconds(TsBegin :: calendar:datetime(), TsEnd :: calendar:datetime()) ->
-    Seconds :: float().
-seconds(TsBegin, TsEnd) ->
-    (calendar:datetime_to_gregorian_seconds(TsEnd) -
-        calendar:datetime_to_gregorian_seconds(TsBegin)) / 3600.
 
 %%%===================================================================
 %%% track.db
