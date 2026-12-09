@@ -33,8 +33,50 @@
         {calendar:date(), Task :: unicode:unicode_binary()} => Hours :: float()
     }.
 
-%% TODO format daily_summary
 %% TODO format total_summary
+
+format_daily_summary(DailySummary) ->
+    X =
+        lists:sort(
+            fun(A = {{DateA, TaskA}, HoursA}, B = {{DateB, TaskB}, HoursB}) ->
+                %% TODO move to datetime
+                (calendar:date_to_gregorian_days(DateA) -
+                    calendar:date_to_gregorian_days(DateB)) =< 0
+            end,
+            maps:to_list(DailySummary)
+        ),
+    X2 =
+        lists:map(
+            fun({{Date, Task}, Hours}) ->
+                io_lib:format("|~10s|~10s|~10w|\n", [format_date(Date), Task, Hours])
+            end,
+            X
+        ),
+    [
+        "Daily Summary:\n",
+        io_lib:format("|~10s|~10s|~10s|\n", ["Date", "Task", "Hours"]),
+        ["-" || _ <- lists:seq(1, 34)],
+        "\n" | X2
+    ].
+
+%% TODO move to datetime
+format_date(Date) ->
+    {Y, Month, D} = Date,
+    FormatNumber =
+        fun
+            (X) when is_integer(X), X >= 0, X =< 9 -> io_lib:format("0~p", [X]);
+            (X) when is_integer(X), X > 9 -> io_lib:format("~p", [X])
+        end,
+    erlang:list_to_binary(
+        io_lib:format(
+            "~p-~s-~s",
+            [
+                Y,
+                FormatNumber(Month),
+                FormatNumber(D)
+            ]
+        )
+    ).
 
 %%--------------------------------------------------------------------
 %% @doc
@@ -156,7 +198,7 @@ list_max_(F, [H | T], Acc) ->
 -include_lib("eunit/include/eunit.hrl").
 
 some_test() ->
-    %% TODO make_track
+    %% TODO make_track вынести
     MakeTrack =
         fun(Args = #{}) ->
             Defaults =
@@ -199,6 +241,47 @@ some_test() ->
         },
         tracks:summary(L)
     ).
+
+
+%% TODO сделать нормальный тест, который проверяет сгенерированную таблицу
+%% TODO сделать нормальную композицию тестов, нейминг
+some_2_test() ->
+    %% TODO make_track вынести
+    MakeTrack =
+        fun(Args = #{}) ->
+            Defaults =
+                #{
+                    project_id => ~"test_project",
+                    activity => {1, ~"Code"},
+                    state => finished,
+                    desc => ~"test"
+                },
+            track:from_map(maps:merge(Defaults, Args))
+        end,
+    L =
+        [
+            MakeTrack(#{
+                id => 1,
+                task => ~"228",
+                timestamp_begin => {{2026, 07, 19}, {10, 00, 00}},
+                timestamp_end => {{2026, 07, 19}, {10, 30, 00}}
+            }),
+            MakeTrack(#{
+                id => 2,
+                task => ~"228",
+                timestamp_begin => {{2026, 07, 19}, {11, 00, 00}},
+                timestamp_end => {{2026, 07, 19}, {11, 30, 00}}
+            }),
+            MakeTrack(#{
+                id => 3,
+                task => ~"322",
+                timestamp_begin => {{2026, 07, 19}, {18, 00, 00}},
+                timestamp_end => {{2026, 07, 19}, {18, 30, 00}}
+            })
+        ],
+    {TotalSummary, DailySummary} = tracks:summary(L),
+    io:format(user, "~s\n", [format_daily_summary(DailySummary)]),
+    ok.
 
 -endif.
 
