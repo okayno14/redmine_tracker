@@ -36,7 +36,7 @@ summary(Tracks) ->
         lists:foldl(
             fun(Track, Acc) ->
                 maps:update_with(
-                    {_Date = begin_date(Track), _Task = track:task(Track)},
+                    {_Date = track:date_begin(Track), _Task = track:task(Track)},
                     fun(L) -> [Track | L] end,
                     [Track],
                     Acc
@@ -68,9 +68,6 @@ summary(Tracks) ->
         ),
     Total2 = maps:map(fun(_Task, L) -> lists:sum(L) end, Total),
     {Total2, StatTable}.
-
-begin_date(Track) ->
-    element(1, track:ts_begin(Track)).
 %%--------------------------------------------------------------------
 
 %%--------------------------------------------------------------------
