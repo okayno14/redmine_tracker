@@ -19,6 +19,9 @@
 
 -eqwalizer({nowarn_function, from_csv_all/2}).
 -eqwalizer({nowarn_function, all/0}).
+%% eqwalizer doesn't like returning type.
+%% it's impossible to prove, that map has correct key => value pairs.
+-eqwalizer({nowarn_function, tracks_by_date_by_task/1}).
 
 -type total_summary() ::
     #{
@@ -30,55 +33,66 @@
         {calendar:date(), Task :: unicode:unicode_binary()} => Hours :: float()
     }.
 
+%% TODO format daily_summary
+%% TODO format total_summary
+
 %%--------------------------------------------------------------------
 %% @doc
-%% @end
 -spec summary(Tracks :: [track:track()]) ->
     {total_summary(), daily_summary()}.
 %%--------------------------------------------------------------------
 summary(Tracks) ->
-    %% TODO
-    % groupped_by_date_task()
-    % stat_table_by_date_task()
-    % stat_table_by_task()
+    X = tracks_by_date_by_task(Tracks),
+    X2 = daily_summary(X),
+    Total2 = total_summary(X2),
+    {Total2, X2}.
 
-    GrouppedByDateByTask =
-        lists:foldl(
-            fun(Track, Acc) ->
-                maps:update_with(
-                    {_Date = track:date_begin(Track), _Task = track:task(Track)},
-                    fun(L) -> [Track | L] end,
-                    [Track],
-                    Acc
-                )
-            end,
-            #{},
-            Tracks
-        ),
+-spec tracks_by_date_by_task(Tracks :: [track:track()]) ->
+    #{{Date :: calendar:date(), Task :: unicode:unicode_binary()} => [track:track()]}.
+tracks_by_date_by_task(Tracks) ->
+    lists:foldl(
+        fun(Track, Acc) ->
+            maps:update_with(
+                {_Date = track:date_begin(Track), _Task = track:task(Track)},
+                fun(L) -> [Track | L] end,
+                [Track],
+                Acc
+            )
+        end,
+        #{},
+        Tracks
+    ).
 
-    DailySummary =
-        maps:map(
-            fun({_Date, _Task}, Tracks2) ->
-                lists:sum([track:hours(Track) || Track <- Tracks2])
-            end,
-            GrouppedByDateByTask
-        ),
+-spec daily_summary(
+    #{
+        {Date :: calendar:date(), Task :: unicode:unicode_binary()} => [track:track()]
+    }
+) ->
+    daily_summary().
+daily_summary(X) ->
+    maps:map(
+        fun({_Date, _Task}, Tracks2) ->
+            lists:sum([track:hours(Track) || Track <- Tracks2])
+        end,
+        X
+    ).
 
-    Total =
-        maps:fold(
-            fun({_Date, Task}, V, Acc) ->
-                maps:update_with(
-                    Task,
-                    fun(L) -> [V | L] end,
-                    [V],
-                    Acc
-                )
-            end,
-            #{},
-            DailySummary
-        ),
-    Total2 = maps:map(fun(_Task, L) -> lists:sum(L) end, Total),
-    {Total2, DailySummary}.
+-spec total_summary(DailySummary :: daily_summary()) ->
+    total_summary().
+total_summary(DailySummary) ->
+    X = maps:fold(
+        fun({_Date, Task}, V, Acc) ->
+            maps:update_with(
+                Task,
+                fun(L) -> [V | L] end,
+                [V],
+                Acc
+            )
+        end,
+        #{},
+        DailySummary
+    ),
+    maps:map(fun(_Task, L) -> lists:sum(L) end, X).
 %%--------------------------------------------------------------------
 
 %%--------------------------------------------------------------------
