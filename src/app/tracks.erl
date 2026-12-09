@@ -20,11 +20,21 @@
 -eqwalizer({nowarn_function, from_csv_all/2}).
 -eqwalizer({nowarn_function, all/0}).
 
+-type total_summary() ::
+    #{
+        Task :: unicode:unicode_binary() => Hours :: float()
+    }.
+
+-type daily_summary() ::
+    #{
+        {calendar:date(), Task :: unicode:unicode_binary()} => Hours :: float()
+    }.
+
 %%--------------------------------------------------------------------
 %% @doc
 %% @end
 -spec summary(Tracks :: [track:track()]) ->
-    ok.
+    {total_summary(), daily_summary()}.
 %%--------------------------------------------------------------------
 summary(Tracks) ->
     %% TODO
@@ -45,7 +55,8 @@ summary(Tracks) ->
             #{},
             Tracks
         ),
-    StatTable =
+
+    DailySummary =
         maps:map(
             fun({_Date, _Task}, Tracks2) ->
                 lists:sum([track:hours(Track) || Track <- Tracks2])
@@ -64,10 +75,10 @@ summary(Tracks) ->
                 )
             end,
             #{},
-            StatTable
+            DailySummary
         ),
     Total2 = maps:map(fun(_Task, L) -> lists:sum(L) end, Total),
-    {Total2, StatTable}.
+    {Total2, DailySummary}.
 %%--------------------------------------------------------------------
 
 %%--------------------------------------------------------------------
