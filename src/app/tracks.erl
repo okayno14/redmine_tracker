@@ -36,8 +36,7 @@ summary(Tracks) ->
         lists:foldl(
             fun(Track, Acc) ->
                 maps:update_with(
-                    %% TODO заменить на обычный метод
-                    {_Date = begin_date(Track), _Task = maps:get(task, track:to_map(Track))},
+                    {_Date = begin_date(Track), _Task = track:task(Track)},
                     fun(L) -> [Track | L] end,
                     [Track],
                     Acc
