@@ -26,6 +26,7 @@
     is_timestamps_at_one_date/2,
     is_timestamps_positive/2,
     id/1,
+    task/1,
     finish/2,
     to_map/1,
     from_map/1,
@@ -479,6 +480,9 @@ is_timestamps_positive(Track2, TsEnd) ->
 
 id(Track) ->
     Track#track.id.
+
+task(Track) ->
+    Track#track.task.
 
 %%--------------------------------------------------------------------
 %% @doc
