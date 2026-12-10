@@ -35,10 +35,12 @@
 
 %% TODO format total_summary
 
+-spec format_daily_summary(DailySummary :: daily_summary()) ->
+    io_lib:chars().
 format_daily_summary(DailySummary) ->
     X =
         lists:sort(
-            fun(A = {{DateA, TaskA}, HoursA}, B = {{DateB, TaskB}, HoursB}) ->
+            fun(_A = {{DateA, _TaskA}, _HoursA}, _B = {{DateB, _TaskB}, _HoursB}) ->
                 %% TODO move to datetime
                 (calendar:date_to_gregorian_days(DateA) -
                     calendar:date_to_gregorian_days(DateB)) =< 0
@@ -48,16 +50,19 @@ format_daily_summary(DailySummary) ->
     X2 =
         lists:map(
             fun({{Date, Task}, Hours}) ->
-                io_lib:format("|~10s|~10s|~10w|\n", [format_date(Date), Task, Hours])
+                io_lib:format("|~10s|~10s|~10w|", [format_date(Date), Task, Hours])
             end,
             X
         ),
-    [
-        "Daily Summary:\n",
-        io_lib:format("|~10s|~10s|~10s|\n", ["Date", "Task", "Hours"]),
-        ["-" || _ <- lists:seq(1, 34)],
-        "\n" | X2
-    ].
+
+    lists:join(
+        "\n",
+        [
+            _Header = io_lib:format("|~10s|~10s|~10s|", ["Date", "Task", "Hours"]),
+            _Sep = [$- || _ <- lists:seq(1, 34)]
+            | X2
+        ]
+    ).
 
 %% TODO move to datetime
 format_date(Date) ->
@@ -255,7 +260,7 @@ some_2_test() ->
             })
         ],
     {TotalSummary, DailySummary} = tracks:summary(L),
-    io:format(user, "~s\n", [format_daily_summary(DailySummary)]),
+    io:format(user, "\n~s\n", [format_daily_summary(DailySummary)]),
     ok.
 
 track(Args = #{}) ->
