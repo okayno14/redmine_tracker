@@ -198,33 +198,21 @@ list_max_(F, [H | T], Acc) ->
 -include_lib("eunit/include/eunit.hrl").
 
 some_test() ->
-    %% TODO make_track вынести
-    MakeTrack =
-        fun(Args = #{}) ->
-            Defaults =
-                #{
-                    project_id => ~"test_project",
-                    activity => {1, ~"Code"},
-                    state => finished,
-                    desc => ~"test"
-                },
-            track:from_map(maps:merge(Defaults, Args))
-        end,
     L =
         [
-            MakeTrack(#{
+            track(#{
                 id => 1,
                 task => ~"228",
                 timestamp_begin => {{2026, 07, 19}, {10, 00, 00}},
                 timestamp_end => {{2026, 07, 19}, {10, 30, 00}}
             }),
-            MakeTrack(#{
+            track(#{
                 id => 2,
                 task => ~"228",
                 timestamp_begin => {{2026, 07, 19}, {11, 00, 00}},
                 timestamp_end => {{2026, 07, 19}, {11, 30, 00}}
             }),
-            MakeTrack(#{
+            track(#{
                 id => 3,
                 task => ~"322",
                 timestamp_begin => {{2026, 07, 19}, {18, 00, 00}},
@@ -242,37 +230,24 @@ some_test() ->
         tracks:summary(L)
     ).
 
-
 %% TODO сделать нормальный тест, который проверяет сгенерированную таблицу
 %% TODO сделать нормальную композицию тестов, нейминг
 some_2_test() ->
-    %% TODO make_track вынести
-    MakeTrack =
-        fun(Args = #{}) ->
-            Defaults =
-                #{
-                    project_id => ~"test_project",
-                    activity => {1, ~"Code"},
-                    state => finished,
-                    desc => ~"test"
-                },
-            track:from_map(maps:merge(Defaults, Args))
-        end,
     L =
         [
-            MakeTrack(#{
+            track(#{
                 id => 1,
                 task => ~"228",
                 timestamp_begin => {{2026, 07, 19}, {10, 00, 00}},
                 timestamp_end => {{2026, 07, 19}, {10, 30, 00}}
             }),
-            MakeTrack(#{
+            track(#{
                 id => 2,
                 task => ~"228",
                 timestamp_begin => {{2026, 07, 19}, {11, 00, 00}},
                 timestamp_end => {{2026, 07, 19}, {11, 30, 00}}
             }),
-            MakeTrack(#{
+            track(#{
                 id => 3,
                 task => ~"322",
                 timestamp_begin => {{2026, 07, 19}, {18, 00, 00}},
@@ -282,6 +257,19 @@ some_2_test() ->
     {TotalSummary, DailySummary} = tracks:summary(L),
     io:format(user, "~s\n", [format_daily_summary(DailySummary)]),
     ok.
+
+track(Args = #{}) ->
+    track:from_map(
+        maps:merge(
+            #{
+                project_id => ~"test_project",
+                activity => {1, ~"Code"},
+                state => finished,
+                desc => ~"test"
+            },
+            Args
+        )
+    ).
 
 -endif.
 
