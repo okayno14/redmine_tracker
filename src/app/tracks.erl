@@ -198,27 +198,6 @@ list_max_(F, [H | T], Acc) ->
 -include_lib("eunit/include/eunit.hrl").
 
 some_test() ->
-    L =
-        [
-            track(#{
-                id => 1,
-                task => ~"228",
-                timestamp_begin => {{2026, 07, 19}, {10, 00, 00}},
-                timestamp_end => {{2026, 07, 19}, {10, 30, 00}}
-            }),
-            track(#{
-                id => 2,
-                task => ~"228",
-                timestamp_begin => {{2026, 07, 19}, {11, 00, 00}},
-                timestamp_end => {{2026, 07, 19}, {11, 30, 00}}
-            }),
-            track(#{
-                id => 3,
-                task => ~"322",
-                timestamp_begin => {{2026, 07, 19}, {18, 00, 00}},
-                timestamp_end => {{2026, 07, 19}, {18, 30, 00}}
-            })
-        ],
     ?assertEqual(
         {
             #{~"228" => 1.0, ~"322" => 0.5},
@@ -227,7 +206,28 @@ some_test() ->
                 {{2026, 07, 19}, ~"322"} => 0.5
             }
         },
-        tracks:summary(L)
+        tracks:summary(
+            [
+                track(#{
+                    id => 1,
+                    task => ~"228",
+                    timestamp_begin => {{2026, 07, 19}, {10, 00, 00}},
+                    timestamp_end => {{2026, 07, 19}, {10, 30, 00}}
+                }),
+                track(#{
+                    id => 2,
+                    task => ~"228",
+                    timestamp_begin => {{2026, 07, 19}, {11, 00, 00}},
+                    timestamp_end => {{2026, 07, 19}, {11, 30, 00}}
+                }),
+                track(#{
+                    id => 3,
+                    task => ~"322",
+                    timestamp_begin => {{2026, 07, 19}, {18, 00, 00}},
+                    timestamp_end => {{2026, 07, 19}, {18, 30, 00}}
+                })
+            ]
+        )
     ).
 
 %% TODO сделать нормальный тест, который проверяет сгенерированную таблицу
