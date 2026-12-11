@@ -2,6 +2,8 @@
 
 -export([
     is_datetime/1,
+    is_date/1,
+    is_time/1,
     from_binary/1,
     at_one_date/2,
     date_less_or_equal/2,
@@ -9,17 +11,35 @@
 ]).
 
 %%--------------------------------------------------------------------
-is_datetime({{Y, Month, D}, {H, Min, S}})
+is_datetime({Date, Time}) ->
+    is_date(Date) andalso is_time(Time);
+is_datetime(_) ->
+    false.
+%%--------------------------------------------------------------------
+
+%%--------------------------------------------------------------------
+-spec is_date(term()) ->
+    boolean().
+is_date({Y, Month, D})
 when
     is_integer(Y),
     is_integer(Month), Month >= 1, Month =< 12,
-    is_integer(D), D >= 1, D =< 31,
+    is_integer(D), D >= 1, D =< 31
+->
+    true;
+is_date(_) ->
+    false.
+%%--------------------------------------------------------------------
+
+%%--------------------------------------------------------------------
+is_time({H, Min, S})
+when
     is_integer(H), H >= 0, H =< 23,
     is_integer(Min), Min >= 0, Min =< 59,
     is_integer(S), S >= 0, S =< 59
 ->
     true;
-is_datetime(_) ->
+is_time(_) ->
     false.
 %%--------------------------------------------------------------------
 
