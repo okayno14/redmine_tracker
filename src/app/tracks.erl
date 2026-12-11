@@ -17,8 +17,8 @@
     remove_all/0
 ]).
 
--eqwalizer({nowarn_function, from_csv_all/2}).
 -eqwalizer({nowarn_function, all/0}).
+-eqwalizer({nowarn_function, all_sorted_by_timestamp_start/0}).
 %% eqwalizer doesn't like returning type.
 %% it's impossible to prove, that map has correct key => value pairs.
 -eqwalizer({nowarn_function, tracks_by_date_by_task/1}).
@@ -36,7 +36,31 @@
 -type daily_summary_sorted() ::
     [{{calendar:date(), Task :: unicode:unicode_binary()}, Hours :: float()}].
 
-%% TODO format total_summary
+%%--------------------------------------------------------------------
+-spec format_total_summary(TotalSummary :: total_summary()) ->
+    io_lib:chars().
+%%--------------------------------------------------------------------
+format_total_summary(TotalSummary) ->
+    Body =
+        lists:map(
+            fun({Task, Hours}) ->
+                io_lib:format(
+                    "|~10s|~10w|",
+                    [Task, Hours]
+                )
+            end,
+            maps:to_list(TotalSummary)
+        ),
+
+    lists:join(
+        "\n",
+        [
+            _Header = io_lib:format("|~10s|~10s|", ["Task", "Hours"]),
+            _Sep = [$- || _ <- lists:seq(1, 23)]
+            | Body
+        ]
+    ).
+%%--------------------------------------------------------------------
 
 %%--------------------------------------------------------------------
 -spec format_daily_summary(DailySummary :: daily_summary()) ->
@@ -143,19 +167,30 @@ total_summary(DailySummary) ->
 
 %%--------------------------------------------------------------------
 %% TODO переименовать, надо ли внурь track запихать функцию
+-spec all_sorted_by_timestamp_start() ->
+    [track:track()].
+%%--------------------------------------------------------------------
 all_sorted_by_timestamp_start() ->
     lists:sort(
         fun(TrackA, TrackB) ->
-            track:is_timestamps_positive(TrackA, TrackB#track.timestamp_begin)
+            track:is_timestamps_positive(
+                TrackA,
+                TrackB#track.timestamp_begin
+            )
         end,
         all()
     ).
+%%--------------------------------------------------------------------
 
 all_sorted_by_id() ->
     lists:keysort(#track.id, all()).
 
+%%--------------------------------------------------------------------
+-spec all() ->
+    [track:track()].
 all() ->
     mnesia:match_object(#track{_ = '_'}).
+%%--------------------------------------------------------------------
 
 %% TODO может запихать в track? Т.к. жёстко нарушаем инкапсуляцию track
 %% TODO может использовать какую-нибудь proplists, key* - функцию?
@@ -260,6 +295,7 @@ some_2_test() ->
         ],
     {TotalSummary, DailySummary} = tracks:summary(L),
     io:format(user, "\n~s\n", [format_daily_summary(DailySummary)]),
+    io:format(user, "\n~s\n", [format_total_summary(TotalSummary)]),
     ok.
 
 track(Args = #{}) ->
