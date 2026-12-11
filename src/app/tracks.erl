@@ -35,15 +35,15 @@
 
 %% TODO format total_summary
 
+%%--------------------------------------------------------------------
 -spec format_daily_summary(DailySummary :: daily_summary()) ->
     io_lib:chars().
+%%--------------------------------------------------------------------
 format_daily_summary(DailySummary) ->
     X =
         lists:sort(
             fun(_A = {{DateA, _TaskA}, _HoursA}, _B = {{DateB, _TaskB}, _HoursB}) ->
-                %% TODO move to datetime
-                (calendar:date_to_gregorian_days(DateA) -
-                    calendar:date_to_gregorian_days(DateB)) =< 0
+                datetime:date_less_or_equal(DateA, DateB)
             end,
             maps:to_list(DailySummary)
         ),
@@ -255,8 +255,8 @@ some_2_test() ->
             track(#{
                 id => 3,
                 task => ~"322",
-                timestamp_begin => {{2026, 07, 19}, {18, 00, 00}},
-                timestamp_end => {{2026, 07, 19}, {18, 30, 00}}
+                timestamp_begin => {{2026, 07, 20}, {18, 00, 00}},
+                timestamp_end => {{2026, 07, 20}, {18, 30, 00}}
             })
         ],
     {TotalSummary, DailySummary} = tracks:summary(L),
