@@ -50,7 +50,7 @@ format_daily_summary(DailySummary) ->
     X2 =
         lists:map(
             fun({{Date, Task}, Hours}) ->
-                io_lib:format("|~10s|~10s|~10w|", [format_date(Date), Task, Hours])
+                io_lib:format("|~10s|~10s|~10w|", [datetime:format_date(Date), Task, Hours])
             end,
             X
         ),
@@ -63,25 +63,7 @@ format_daily_summary(DailySummary) ->
             | X2
         ]
     ).
-
-%% TODO move to datetime
-format_date(Date) ->
-    {Y, Month, D} = Date,
-    FormatNumber =
-        fun
-            (X) when is_integer(X), X >= 0, X =< 9 -> io_lib:format("0~p", [X]);
-            (X) when is_integer(X), X > 9 -> io_lib:format("~p", [X])
-        end,
-    erlang:list_to_binary(
-        io_lib:format(
-            "~p-~s-~s",
-            [
-                Y,
-                FormatNumber(Month),
-                FormatNumber(D)
-            ]
-        )
-    ).
+%%--------------------------------------------------------------------
 
 %%--------------------------------------------------------------------
 %% @doc
