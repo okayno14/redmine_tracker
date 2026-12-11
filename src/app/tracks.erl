@@ -33,6 +33,9 @@
         {calendar:date(), Task :: unicode:unicode_binary()} => Hours :: float()
     }.
 
+-type daily_summary_sorted() ::
+    [{{calendar:date(), Task :: unicode:unicode_binary()}, Hours :: float()}].
+
 %% TODO format total_summary
 
 %%--------------------------------------------------------------------
@@ -40,17 +43,31 @@
     io_lib:chars().
 %%--------------------------------------------------------------------
 format_daily_summary(DailySummary) ->
-    X =
-        lists:sort(
-            fun(_A = {{DateA, _TaskA}, _HoursA}, _B = {{DateB, _TaskB}, _HoursB}) ->
-                datetime:date_less_or_equal(DateA, DateB)
-            end,
-            maps:to_list(DailySummary)
-        ),
-    X2 =
+    daily_summary_to_table(
+        daily_summary_sorted(DailySummary)
+    ).
+
+-spec daily_summary_sorted(daily_summary()) ->
+    daily_summary_sorted().
+daily_summary_sorted(DailySummary) ->
+    lists:sort(
+        fun(_A = {{DateA, _TaskA}, _HoursA}, _B = {{DateB, _TaskB}, _HoursB}) ->
+            datetime:date_less_or_equal(DateA, DateB)
+        end,
+        maps:to_list(DailySummary)
+    ).
+
+%% all table parameters in 1 function (context)
+-spec daily_summary_to_table(daily_summary_sorted()) ->
+    io_lib:chars().
+daily_summary_to_table(X) ->
+    Body =
         lists:map(
             fun({{Date, Task}, Hours}) ->
-                io_lib:format("|~10s|~10s|~10w|", [datetime:format_date(Date), Task, Hours])
+                io_lib:format(
+                    "|~10s|~10s|~10w|",
+                    [datetime:format_date(Date), Task, Hours]
+                )
             end,
             X
         ),
@@ -60,7 +77,7 @@ format_daily_summary(DailySummary) ->
         [
             _Header = io_lib:format("|~10s|~10s|~10s|", ["Date", "Task", "Hours"]),
             _Sep = [$- || _ <- lists:seq(1, 34)]
-            | X2
+            | Body
         ]
     ).
 %%--------------------------------------------------------------------
