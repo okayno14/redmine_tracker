@@ -1,6 +1,12 @@
 -module(datetime).
 
--export([is_datetime/1, to_binary/1, from_binary/1, at_one_date/2]).
+-export([
+    is_datetime/1,
+    from_binary/1,
+    at_one_date/2,
+    date_less_or_equal/2,
+    to_binary/1
+]).
 
 %%--------------------------------------------------------------------
 is_datetime({{Y, Month, D}, {H, Min, S}})
@@ -24,6 +30,13 @@ at_one_date(DateTimeA, DateTimeB) ->
     Y1 == Y2, M1 == M2, D1 == D2.
 %%--------------------------------------------------------------------
 
+%%--------------------------------------------------------------------
+-spec date_less_or_equal(DateA :: calendar:date(), DateB :: calendar:date()) ->
+    boolean().
+%%--------------------------------------------------------------------
+date_less_or_equal(DateA, DateB) ->
+    (calendar:date_to_gregorian_days(DateA) -
+        calendar:date_to_gregorian_days(DateB)) =< 0.
 %%--------------------------------------------------------------------
 to_binary(DateTime) ->
     {{Y, Month, D}, {H, Min, S}} = DateTime,
