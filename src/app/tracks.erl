@@ -48,10 +48,7 @@ format_total_summary_task(TotalSummaryTask) ->
     Body =
         lists:map(
             fun({Task, Hours}) ->
-                io_lib:format(
-                    "|~10s|~10w|",
-                    [Task, Hours]
-                )
+                io_lib:format("|~10s|~10s|", [Task, format_hours(Hours)])
             end,
             maps:to_list(TotalSummaryTask)
         ),
@@ -91,8 +88,8 @@ total_summary_date_to_table(X) ->
         lists:map(
             fun({Date, Hours}) ->
                 io_lib:format(
-                    "|~10s|~10w|",
-                    [datetime:format_date(Date), Hours]
+                    "|~10s|~10s|",
+                    [datetime:format_date(Date), format_hours(Hours)]
                 )
             end,
             X
@@ -135,8 +132,8 @@ daily_summary_to_table(X) ->
         lists:map(
             fun({{Date, Task}, Hours}) ->
                 io_lib:format(
-                    "|~10s|~10s|~10w|",
-                    [datetime:format_date(Date), Task, Hours]
+                    "|~10s|~10s|~10s|",
+                    [datetime:format_date(Date), Task, format_hours(Hours)]
                 )
             end,
             X
@@ -150,6 +147,11 @@ daily_summary_to_table(X) ->
             | Body
         ]
     ).
+
+-spec format_hours(Hours :: float()) ->
+    string().
+format_hours(Hours) ->
+    erlang:float_to_list(Hours, [{decimals, 2}]).
 %%--------------------------------------------------------------------
 
 %%--------------------------------------------------------------------
@@ -375,9 +377,9 @@ simple_table_format_test() ->
         ~"""
         |      Date|      Task|     Hours|
         ----------------------------------
-        |2026-07-19|       228|       1.0|
-        |2026-07-20|       228|       0.5|
-        |2026-07-20|       322|       0.5|
+        |2026-07-19|       228|      1.00|
+        |2026-07-20|       228|      0.50|
+        |2026-07-20|       322|      0.50|
         """,
         unicode:characters_to_binary(format_daily_summary(DailySummary))
     ),
@@ -385,8 +387,8 @@ simple_table_format_test() ->
         ~"""
         |      Date|     Hours|
         -----------------------
-        |2026-07-19|       1.0|
-        |2026-07-20|       1.0|
+        |2026-07-19|      1.00|
+        |2026-07-20|      1.00|
         """,
         unicode:characters_to_binary(format_total_summary_date(TotalSummaryDate))
     ),
@@ -394,8 +396,8 @@ simple_table_format_test() ->
         ~"""
         |      Task|     Hours|
         -----------------------
-        |       228|       1.5|
-        |       322|       0.5|
+        |       228|      1.50|
+        |       322|      0.50|
         """,
         unicode:characters_to_binary(format_total_summary_task(TotalSummaryTask))
     ),
