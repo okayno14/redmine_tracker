@@ -5,7 +5,10 @@
 
 %% clean functions
 -export([
-    summary/1
+    summary/1,
+    format_daily_summary/1,
+    format_total_summary_task/1,
+    format_total_summary_date/1
 ]).
 
 %% dirty functions
@@ -23,10 +26,11 @@
 %% it's impossible to prove, that map has correct key => value pairs.
 -eqwalizer({nowarn_function, tracks_by_date_by_task/1}).
 
--type total_summary() ::
-    #{
-        Task :: unicode:unicode_binary() => Hours :: float()
-    }.
+-type total_summary_task() ::
+    #{Task :: unicode:unicode_binary() => Hours :: float()}.
+
+-type total_summary_date() ::
+    #{Date :: calendar:date() => Hours :: float()}.
 
 -type daily_summary() ::
     #{
@@ -37,10 +41,10 @@
     [{{calendar:date(), Task :: unicode:unicode_binary()}, Hours :: float()}].
 
 %%--------------------------------------------------------------------
--spec format_total_summary(TotalSummary :: total_summary()) ->
+-spec format_total_summary_task(TotalSummaryTask :: total_summary_task()) ->
     io_lib:chars().
 %%--------------------------------------------------------------------
-format_total_summary(TotalSummary) ->
+format_total_summary_task(TotalSummaryTask) ->
     Body =
         lists:map(
             fun({Task, Hours}) ->
@@ -49,13 +53,55 @@ format_total_summary(TotalSummary) ->
                     [Task, Hours]
                 )
             end,
-            maps:to_list(TotalSummary)
+            maps:to_list(TotalSummaryTask)
         ),
 
     lists:join(
         "\n",
         [
             _Header = io_lib:format("|~10s|~10s|", ["Task", "Hours"]),
+            _Sep = [$- || _ <- lists:seq(1, 23)]
+            | Body
+        ]
+    ).
+%%--------------------------------------------------------------------
+
+%%--------------------------------------------------------------------
+-spec format_total_summary_date(X :: total_summary_date()) ->
+    io_lib:chars().
+format_total_summary_date(X) ->
+    total_summary_date_to_table(
+        total_summary_date_sorted(X)
+    ).
+
+-spec total_summary_date_sorted(TotalSummaryDate :: total_summary_date()) ->
+    [{Date :: calendar:date(), Hours :: float()}].
+total_summary_date_sorted(TotalSummaryDate) ->
+    lists:sort(
+        fun(_A = {DateA, _HoursA}, _B = {DateB, _HoursB}) ->
+            datetime:date_less_or_equal(DateA, DateB)
+        end,
+        maps:to_list(TotalSummaryDate)
+    ).
+
+-spec total_summary_date_to_table(X :: [{Date :: calendar:date(), Hours :: float()}]) ->
+    io_lib:chars().
+total_summary_date_to_table(X) ->
+    Body =
+        lists:map(
+            fun({Date, Hours}) ->
+                io_lib:format(
+                    "|~10s|~10w|",
+                    [datetime:format_date(Date), Hours]
+                )
+            end,
+            X
+        ),
+
+    lists:join(
+        "\n",
+        [
+            _Header = io_lib:format("|~10s|~10s|", ["Date", "Hours"]),
             _Sep = [$- || _ <- lists:seq(1, 23)]
             | Body
         ]
@@ -109,13 +155,14 @@ daily_summary_to_table(X) ->
 %%--------------------------------------------------------------------
 %% @doc
 -spec summary(Tracks :: [track:track()]) ->
-    {total_summary(), daily_summary()}.
+    {total_summary_task(), total_summary_date(), daily_summary()}.
 %%--------------------------------------------------------------------
 summary(Tracks) ->
     X = tracks_by_date_by_task(Tracks),
     X2 = daily_summary(X),
-    Total2 = total_summary(X2),
-    {Total2, X2}.
+    TotalSummaryTask = total_summary_task(X2),
+    TotalSummaryDate = total_summary_date(X2),
+    {TotalSummaryTask, TotalSummaryDate, X2}.
 
 -spec tracks_by_date_by_task(Tracks :: [track:track()]) ->
     #{{Date :: calendar:date(), Task :: unicode:unicode_binary()} => [track:track()]}.
@@ -147,21 +194,40 @@ daily_summary(X) ->
         X
     ).
 
--spec total_summary(DailySummary :: daily_summary()) ->
-    total_summary().
-total_summary(DailySummary) ->
-    X = maps:fold(
-        fun({_Date, Task}, V, Acc) ->
-            maps:update_with(
-                Task,
-                fun(L) -> [V | L] end,
-                [V],
-                Acc
-            )
-        end,
-        #{},
-        DailySummary
-    ),
+-spec total_summary_task(DailySummary :: daily_summary()) ->
+    total_summary_task().
+total_summary_task(DailySummary) ->
+    X =
+        maps:fold(
+            fun({_Date, Task}, V, Acc) ->
+                maps:update_with(
+                    Task,
+                    fun(L) -> [V | L] end,
+                    [V],
+                    Acc
+                )
+            end,
+            #{},
+            DailySummary
+        ),
+    maps:map(fun(_Task, L) -> lists:sum(L) end, X).
+
+-spec total_summary_date(DailySummary :: daily_summary()) ->
+    total_summary_date().
+total_summary_date(DailySummary) ->
+    X =
+        maps:fold(
+            fun({Date, _Task}, V, Acc) ->
+                maps:update_with(
+                    Date,
+                    fun(L) -> [V | L] end,
+                    [V],
+                    Acc
+                )
+            end,
+            #{},
+            DailySummary
+        ),
     maps:map(fun(_Task, L) -> lists:sum(L) end, X).
 %%--------------------------------------------------------------------
 
@@ -240,6 +306,7 @@ some_test() ->
     ?assertEqual(
         {
             #{~"228" => 1.0, ~"322" => 0.5},
+            #{{2026, 07, 19} => 1.5},
             #{
                 {{2026, 07, 19}, ~"228"} => 1.0,
                 {{2026, 07, 19}, ~"322"} => 0.5
@@ -299,9 +366,10 @@ some_2_test() ->
                 timestamp_end => {{2026, 07, 20}, {18, 30, 00}}
             })
         ],
-    {TotalSummary, DailySummary} = tracks:summary(L),
+    {TotalSummaryTask, TotalSummaryDate, DailySummary} = tracks:summary(L),
     io:format(user, "\n~s\n", [format_daily_summary(DailySummary)]),
-    io:format(user, "\n~s\n", [format_total_summary(TotalSummary)]),
+    io:format(user, "\n~s\n", [format_total_summary_date(TotalSummaryDate)]),
+    io:format(user, "\n~s\n", [format_total_summary_task(TotalSummaryTask)]),
     ok.
 
 track(Args = #{}) ->
