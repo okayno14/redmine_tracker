@@ -189,7 +189,7 @@ summary() ->
                     "Total summary by date:\n\n",
                     tracks:format_total_summary_date(TotalSummaryDate), "\n\n",
                     "Total summary by task:\n\n",
-                    tracks:format_total_summary_task(TotalSummaryTask), "\n\n"
+                    tracks:format_total_summary_task(TotalSummaryTask)
                 ]),
             %% made eqwalizer happy
             true = is_binary(Bin),
