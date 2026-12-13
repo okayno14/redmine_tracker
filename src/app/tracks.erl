@@ -302,7 +302,13 @@ list_max_(F, [H | T], Acc) ->
 -ifdef(TEST).
 -include_lib("eunit/include/eunit.hrl").
 
-some_test() ->
+summary_test_() ->
+    [
+        {"simple data test", fun simple_data_test/0},
+        {"simple table format test", fun simple_table_format_test/0}
+    ].
+
+simple_data_test() ->
     ?assertEqual(
         {
             #{~"228" => 1.0, ~"322" => 0.5},
@@ -336,8 +342,7 @@ some_test() ->
         )
     ).
 
-%% TODO сделать нормальную композицию тестов, нейминг
-some_2_test() ->
+simple_table_format_test() ->
     L =
         [
             track(#{
