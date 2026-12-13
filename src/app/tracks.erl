@@ -336,7 +336,6 @@ some_test() ->
         )
     ).
 
-%% TODO сделать нормальный тест, который проверяет сгенерированную таблицу
 %% TODO сделать нормальную композицию тестов, нейминг
 some_2_test() ->
     L =
@@ -367,9 +366,34 @@ some_2_test() ->
             })
         ],
     {TotalSummaryTask, TotalSummaryDate, DailySummary} = tracks:summary(L),
-    io:format(user, "\n~s\n", [format_daily_summary(DailySummary)]),
-    io:format(user, "\n~s\n", [format_total_summary_date(TotalSummaryDate)]),
-    io:format(user, "\n~s\n", [format_total_summary_task(TotalSummaryTask)]),
+    ?assertEqual(
+        ~"""
+        |      Date|      Task|     Hours|
+        ----------------------------------
+        |2026-07-19|       228|       1.0|
+        |2026-07-20|       228|       0.5|
+        |2026-07-20|       322|       0.5|
+        """,
+        unicode:characters_to_binary(format_daily_summary(DailySummary))
+    ),
+    ?assertEqual(
+        ~"""
+        |      Date|     Hours|
+        -----------------------
+        |2026-07-19|       1.0|
+        |2026-07-20|       1.0|
+        """,
+        unicode:characters_to_binary(format_total_summary_date(TotalSummaryDate))
+    ),
+    ?assertEqual(
+        ~"""
+        |      Task|     Hours|
+        -----------------------
+        |       228|       1.5|
+        |       322|       0.5|
+        """,
+        unicode:characters_to_binary(format_total_summary_task(TotalSummaryTask))
+    ),
     ok.
 
 track(Args = #{}) ->
