@@ -6,6 +6,16 @@
 
 -export([route/1]).
 
+route(_Arg = #{request := <<"summary">>}) ->
+    {
+        fun() -> track_composed:summary() end,
+        fun(Either) ->
+            case {either:is_right(Either), either:extract(Either)} of
+                {true, Bin} -> response:ok_response(Bin);
+                {false, _} -> nomatch
+            end
+        end
+    };
 route(Arg = #{request := <<"export">>}) ->
     #{<<"format">> := Format} = Arg,
     {

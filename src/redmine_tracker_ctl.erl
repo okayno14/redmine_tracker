@@ -11,6 +11,10 @@ cli() ->
     #{
         arguments => [],
         commands => #{
+            "summary" => #{
+                arguments => [],
+                handler => fun summary/1
+            },
             "export" => #{
                 arguments => [
                     #{
@@ -74,6 +78,19 @@ cli() ->
             }
         }
     }.
+
+summary(_Arg = #{}) ->
+    Req =
+        fun() ->
+            either:right(
+                request:encode(
+                    #{request => <<"summary">>},
+                    oneline
+                )
+            )
+        end,
+    Resp = fun(_) -> nomatch end,
+    process_request(Req, Resp).
 
 export(Arg = #{}) ->
     Req =

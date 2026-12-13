@@ -21,10 +21,12 @@
     make/7,
     new/8,
     validate/1,
-    ts_begin/1,
+    date_begin/1,
+    hours/1,
     is_timestamps_at_one_date/2,
     is_timestamps_positive/2,
     id/1,
+    task/1,
     finish/2,
     to_map/1,
     from_map/1,
@@ -179,8 +181,8 @@ validate(Track = #track{}) ->
     ).
 %%--------------------------------------------------------------------
 
-ts_begin(Track = #track{}) ->
-  Track#track.timestamp_begin.
+date_begin(Track) ->
+    element(1, Track#track.timestamp_begin).
 
 %%--------------------------------------------------------------------
 -type validate_id_err() ::
@@ -448,6 +450,18 @@ validate_desc(Desc) when is_binary(Desc) -> [];
 validate_desc(Desc) -> [{error, {desc, Desc, <<"desc is not a binary">>}}].
 %%--------------------------------------------------------------------
 
+hours(Track = #track{}) ->
+    #track{timestamp_begin = TsBegin, timestamp_end = TsEnd} = Track,
+    hours(TsBegin, TsEnd).
+
+-spec hours(TsBegin :: calendar:datetime(), TsEnd :: calendar:datetime()) ->
+    Seconds :: float().
+hours(TsBegin, TsEnd) ->
+    Hours =
+        (calendar:datetime_to_gregorian_seconds(TsEnd) -
+            calendar:datetime_to_gregorian_seconds(TsBegin)) / 3600,
+    round(Hours * 100) / 100.
+
 %%--------------------------------------------------------------------
 is_timestamps_at_one_date(Track2, TsEnd) ->
     {{Y1, M1, D1}, _} = Track2#track.timestamp_begin,
@@ -460,11 +474,14 @@ is_timestamps_at_one_date(Track2, TsEnd) ->
     boolean().
 %%--------------------------------------------------------------------
 is_timestamps_positive(Track2, TsEnd) ->
-    seconds(Track2#track.timestamp_begin, TsEnd) > 0.
+    hours(Track2#track.timestamp_begin, TsEnd) > 0.
 %%--------------------------------------------------------------------
 
 id(Track) ->
     Track#track.id.
+
+task(Track) ->
+    Track#track.task.
 
 %%--------------------------------------------------------------------
 %% @doc
@@ -615,9 +632,10 @@ to_xml(Track, UserId, Format) ->
                             {activity_id, [erlang:integer_to_list(ActivityID)]},
                             {user_id, [erlang:integer_to_list(UserId)]},
                             {hours, [
-                                erlang:float_to_list(seconds(TsBegin, TsEnd), [
-                                    {decimals, 1}
-                                ])
+                                erlang:float_to_list(
+                                    hours(TsBegin, TsEnd),
+                                    [{decimals, 1}]
+                                )
                             ]},
                             {comments, [unicode:characters_to_list(Desc)]},
                             {spent_on, [
@@ -642,12 +660,6 @@ to_xml(Track, UserId, Format) ->
         ],
         []
     ).
-
--spec seconds(TsBegin :: calendar:datetime(), TsEnd :: calendar:datetime()) ->
-    Seconds :: float().
-seconds(TsBegin, TsEnd) ->
-    (calendar:datetime_to_gregorian_seconds(TsEnd) -
-        calendar:datetime_to_gregorian_seconds(TsBegin)) / 3600.
 
 %%%===================================================================
 %%% track.db

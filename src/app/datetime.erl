@@ -1,19 +1,47 @@
 -module(datetime).
 
--export([is_datetime/1, to_binary/1, from_binary/1, at_one_date/2]).
+-export([
+    is_datetime/1,
+    is_date/1,
+    is_time/1,
+    from_binary/1,
+    at_one_date/2,
+    date_less_or_equal/2,
+    to_binary/1,
+    format_date/1,
+    format_time/1
+]).
 
 %%--------------------------------------------------------------------
-is_datetime({{Y, Month, D}, {H, Min, S}})
+is_datetime({Date, Time}) ->
+    is_date(Date) andalso is_time(Time);
+is_datetime(_) ->
+    false.
+%%--------------------------------------------------------------------
+
+%%--------------------------------------------------------------------
+-spec is_date(term()) ->
+    boolean().
+is_date({Y, Month, D})
 when
     is_integer(Y),
     is_integer(Month), Month >= 1, Month =< 12,
-    is_integer(D), D >= 1, D =< 31,
+    is_integer(D), D >= 1, D =< 31
+->
+    true;
+is_date(_) ->
+    false.
+%%--------------------------------------------------------------------
+
+%%--------------------------------------------------------------------
+is_time({H, Min, S})
+when
     is_integer(H), H >= 0, H =< 23,
     is_integer(Min), Min >= 0, Min =< 59,
     is_integer(S), S >= 0, S =< 59
 ->
     true;
-is_datetime(_) ->
+is_time(_) ->
     false.
 %%--------------------------------------------------------------------
 
@@ -25,23 +53,45 @@ at_one_date(DateTimeA, DateTimeB) ->
 %%--------------------------------------------------------------------
 
 %%--------------------------------------------------------------------
+-spec date_less_or_equal(DateA :: calendar:date(), DateB :: calendar:date()) ->
+    boolean().
+%%--------------------------------------------------------------------
+date_less_or_equal(DateA, DateB) ->
+    (calendar:date_to_gregorian_days(DateA) -
+        calendar:date_to_gregorian_days(DateB)) =< 0.
+%%--------------------------------------------------------------------
+
+%%--------------------------------------------------------------------
+-spec to_binary(DateTime :: calendar:datetime()) ->
+    binary().
 to_binary(DateTime) ->
-    {{Y, Month, D}, {H, Min, S}} = DateTime,
-    FormatNumber =
-        fun
-            (X) when is_integer(X), X >= 0, X =< 9 -> io_lib:format("0~p", [X]);
-            (X) when is_integer(X), X > 9 -> io_lib:format("~p", [X])
-        end,
+    {Date, Time} = DateTime,
     erlang:list_to_binary(
-        io_lib:format("~p-~s-~s ~s:~s:~s", [
-            Y,
-            FormatNumber(Month),
-            FormatNumber(D),
-            FormatNumber(H),
-            FormatNumber(Min),
-            FormatNumber(S)
-        ])
+        [format_date(Date), " ", format_time(Time)]
     ).
+
+-spec format_date(calendar:date()) ->
+    io_lib:chars().
+format_date(_Date = {Y, Month, D}) ->
+    io_lib:format(
+        "~p-~s-~s",
+        [Y, format_number(Month), format_number(D)]
+    ).
+
+-spec format_time(calendar:time()) ->
+    io_lib:chars().
+format_time(_Time = {H, Min, S}) ->
+    io_lib:format(
+        "~s:~s:~s",
+        [
+            format_number(H), format_number(Min), format_number(S)
+        ]
+    ).
+
+-spec format_number(X :: non_neg_integer()) ->
+    io_lib:chars().
+format_number(X) when is_integer(X), X >= 0, X =< 9 -> io_lib:format("0~p", [X]);
+format_number(X) when is_integer(X), X > 9 -> io_lib:format("~p", [X]).
 %%--------------------------------------------------------------------
 
 %%--------------------------------------------------------------------
