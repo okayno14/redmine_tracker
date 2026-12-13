@@ -4,5 +4,5 @@
   }) { };
   name = "redmine_tracker";
   pname = "redmine_tracker";
-  version = "0.0.1";
+  version = "0.0.2";
 }
