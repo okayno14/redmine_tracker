@@ -6,10 +6,10 @@
     begin_track/4,
     %% если последний трекинг незавершённый, то завершаем его
     end_track_last/0,
-    %% экспортировать всю базу в csv
-    export_to_csv/0,
-    %% переписать всю базу содержимым csv
-    import_from_csv/1,
+    %% экспортировать всю базу в формат
+    export/1,
+    %% переписать всю базу содержимым формата
+    import/2,
     %% очистить всю базу и отправить в redmine_api
     push_to_redmine/0
 ]).
@@ -140,7 +140,7 @@ end_track_last() ->
                             TsEnd = calendar:local_time(),
                             compose:if_else(
                                 fun(_) ->
-                                    track:is_timestamps_at_one_date(Track, TsEnd),
+                                    track:is_timestamps_at_one_date(Track, TsEnd) andalso
                                     track:is_timestamps_positive(Track, TsEnd)
                                 end,
                                 fun(_) ->
@@ -173,142 +173,192 @@ end_track_last() ->
     db:transaction(F).
 
 %%--------------------------------------------------------------------
-%% TODO надо добавить сортировку по id
--spec export_to_csv() ->
-    db:transaction_ret(CSV :: unicode:unicode_binary()).
-%%--------------------------------------------------------------------
-export_to_csv() ->
-    % fun(_) -> ~"x" end
-    db:transaction(fun() -> export_to_csv(fun track:to_csv/1) end).
-
-export_to_csv(ToCsv) ->
-    compose:compose(
-        [
-            fun(X) -> maps:get(csv, X) end,
-            fun(X) ->
-                #{csv := Tracks} = X,
-                X#{csv => unicode:characters_to_binary(Tracks)}
-            end,
-            fun
-                (X = #{csv := []}) -> X;
-                (X) ->
-                    #{csv := Tracks} = X,
-                    [_ | T] = lists:reverse(Tracks),
-                    X#{csv => T}
-            end,
-            fun(X) -> tracks_to_csv(ToCsv, X) end,
-            fun
-                (X = #{csv := []}) -> X;
-                (X = #{csv := Tracks}) -> X#{timestamp => track:ts_begin(erlang:hd(Tracks))}
-            end,
-            fun(X) -> X#{csv => tracks:all_sorted_by_timestamp_start()} end
-        ],
-        #{
-            csv => [],
-            timestamp => {{0, 0, 0}, {0, 0, 0}}
-        }
-    ).
-
-tracks_to_csv(_ToCsv, []) ->
-    [];
-tracks_to_csv(ToCsv, X) ->
-    #{csv := Tracks} = X,
-    lists:foldl(
-        fun(
-            Track,
-            #{csv := CSV, timestamp := TS}
-        ) when is_list(CSV) ->
-            compose:if_else(
-                fun(X2) ->
-                    track:is_timestamps_at_one_date(X2, TS)
-                end,
-                fun(X2) ->
-                    #{
-                        csv => [ToCsv(X2), ~"\n" | CSV],
-                        timestamp => track:ts_begin(X2)
-                    }
-                end,
-                fun(X2) ->
-                    #{
-                        csv => [ToCsv(X2), ~"\n", ~"\n" | CSV],
-                        timestamp => track:ts_begin(X2)
-                    }
-                end,
-                Track
-            )
-        end,
-        X#{csv => []},
-        Tracks
-    ).
-%%--------------------------------------------------------------------
-
-%%--------------------------------------------------------------------
--spec import_from_csv(CSV :: unicode:unicode_binary()) ->
+-spec export(Format :: unicode:unicode_binary()) ->
     db:transaction_ret(
-        tracks:from_csv_all_err()
-        | {error, Msg :: unicode:unicode_binary()},
+        {error, {unknown_format, Format :: unicode:unicode_binary()}},
+        Data :: unicode:unicode_binary()
+    ).
+%%--------------------------------------------------------------------
+export(Format) when is_binary(Format) ->
+    db:transaction(
+        fun() ->
+            compose:compose(
+                [
+                    fun db:either_throw/1,
+                    fun export_process_ret/1,
+                    fun maps_to_format/1,
+                    fun tracks_to_maps/1,
+                    fun tracks_all/1,
+                    fun(X) -> export_track_translator(X, Format) end
+                ],
+                either:right(
+                    #{
+                        track_translator => undefined,
+                        data => [],
+                        timestamp => {{0, 0, 0}, {0, 0, 0}}
+                    }
+                )
+            )
+         end
+     ).
+
+export_process_ret(X) ->
+    either:map(X, fun(Args) -> maps:get(data, Args) end).
+
+maps_to_format(X) ->
+    either:map(
+        X,
+        fun(Args) ->
+            #{data := Tracks, track_translator := TrackTranslator} = Args,
+            Args#{data => track_translator:export(TrackTranslator, Tracks)}
+        end
+    ).
+
+tracks_to_maps(X) ->
+    either:map(
+        X,
+        fun(Args) ->
+            #{data := Tracks} = Args,
+            Args#{data => [track:to_map(Track) || Track <- Tracks]}
+        end
+    ).
+
+tracks_all(X) ->
+    either:map(
+        X,
+        fun(Args) ->
+            Args#{data => tracks:all_sorted_by_timestamp_start()}
+        end
+    ).
+
+export_track_translator(X, Format) ->
+    either:flatmap(
+        X,
+        fun(Args) ->
+            either:cata(
+                track_translator_strategy:make(Format),
+                fun({error, unknown_format}) -> {error, {unknown_format, Format}} end,
+                %% TODO переименовать
+                fun(TrackTranslator) -> Args#{track_translator => TrackTranslator} end
+            )
+        end
+    ).
+%%--------------------------------------------------------------------
+
+%%--------------------------------------------------------------------
+-spec import(
+    Data :: unicode:unicode_binary(),
+    Format :: unicode:unicode_binary()
+) ->
+    db:transaction_ret(
+        {error, {unknown_format, Format :: unicode:unicode_binary()}}
+        | {error, {import, Msg :: unicode:unicode_binary()}}
+        | {error, {invalid, {TrackID :: pos_integer(), track:validate_err()}}}
+        | {error, {activities, not_found}},
         ok
     ).
 %%--------------------------------------------------------------------
-import_from_csv(CSV) when is_binary(CSV) ->
-    F = fun() ->
-        compose:compose(
-            [
-                fun db:either_throw/1,
-                fun(X) ->
-                    either:map(
-                        X,
-                        fun(Tracks) ->
-                            LastIDImported = lists:max([track:id(Track) || Track <- Tracks]),
-                            LastID = track:last_id(),
-                            compose:if_else(
-                                fun(X2) -> X2 > 0 end,
-                                fun(X2) -> track:inc_id(X2), ok end,
-                                fun(_X2) -> ok end,
-                                LastIDImported - LastID
-                            )
-                        end
-                    )
+import(Data, Format) when is_binary(Data), is_binary(Format) ->
+    db:transaction(
+        fun() ->
+            compose:compose(
+                [
+                    %% TODO добавить перегенерацию обратного csv из export (чтобы было разделение по датам)
+                    fun db:either_throw/1,
+                    fun maybe_inc_id/1,
+                    fun tracks_set/1,
+                    fun remove_all/1,
+                    fun validate_tracks/1,
+                    fun tracks_from_map/1,
+                    fun import_tracks/1,
+                    fun activities/1,
+                    fun(X) -> import_track_translator(X, Format) end
+                ],
+                either:right(Data)
+            )
+        end
+    ).
+
+maybe_inc_id(X) ->
+    either:map(
+        X,
+        fun(Tracks) ->
+            LastIDImported = lists:max([track:id(Track) || Track <- Tracks]),
+            LastID = track:last_id(),
+            compose:if_else(
+                fun(X2) -> X2 > 0 end,
+                fun(X2) -> track:inc_id(X2), ok end,
+                fun(_X2) -> ok end,
+                LastIDImported - LastID
+            )
+        end
+    ).
+
+tracks_set(X) ->
+    either:map(X, fun(Tracks) -> lists:foreach(fun track:set/1, Tracks), Tracks end).
+
+remove_all(X) ->
+    either:flatmap(X, fun(_Tracks) -> tracks:remove_all(), X end).
+
+validate_tracks(X) ->
+    either:flatmap(
+        X,
+        fun(L) ->
+            ErrorList = [{track:id(Track), track:validate(Track)} || Track <- L],
+            ErrorList2 =
+                lists:filter(
+                    fun({TrackID, ValidateErr}) -> ValidateErr =/= [] end,
+                    ErrorList
+                ),
+            compose:if_else(
+                fun
+                    ([]) -> true;
+                    ([_ | _]) -> false
                 end,
-                fun(X) ->
-                    either:map(
-                        X,
-                        fun(Tracks) ->
-                            lists:foreach(fun track:set/1, Tracks),
-                            Tracks
-                        end
-                    )
-                end,
-                fun(X) ->
-                    either:flatmap(
-                        X,
-                        fun(_Tracks) ->
-                            tracks:remove_all(),
-                            X
-                        end
-                    )
-                end,
-                fun(X) ->
-                    either:flatmap(
-                        X,
-                        fun(Activities) ->
-                            tracks:from_csv_all(CSV, Activities)
-                        end
-                    )
-                end,
-                fun(_) ->
-                    compose:if_else(
-                        fun either:is_right/1,
-                        fun(EitherActivities) -> either:right(either:extract(EitherActivities)) end,
-                        fun(_) -> either:left({error, <<"Activities DB empty">>}) end,
-                        track:activities()
-                    )
-                end
-            ],
-            []
-        )
-    end,
-    db:transaction(F).
+                fun(_) -> either:right(L) end,
+                fun(_) -> either:left({error, {invalid, ErrorList2}}) end,
+                ErrorList2
+            )
+        end
+    ).
+
+tracks_from_map(X) ->
+    either:map(X, fun(L) -> lists:map(fun track:from_map/1, L) end).
+
+import_tracks(X) ->
+    either:flatmap(
+        X,
+        fun({TrackTranslator, Data, Activities}) ->
+            either:leftmap(
+                track_translator:import(TrackTranslator, Data, Activities),
+                fun({error, Msg}) -> {error, {import, Msg}} end
+            )
+        end
+    ).
+
+activities(X) ->
+    either:flatmap(
+        X,
+        fun({TrackTranslator, Data}) ->
+            either:cata(
+                track:activities(),
+                fun({error, not_found}) -> {error, {activities, not_found}} end,
+                fun(Activities) -> {TrackTranslator, Data, Activities} end
+            )
+        end
+    ).
+
+import_track_translator(X, Format) ->
+    either:flatmap(
+        X,
+        fun(Data) ->
+            either:cata(
+                track_translator_strategy:make(Format),
+                fun({error, unknown_format}) -> {error, {unknown_format, Format}} end,
+                fun(TrackTranslator) -> {TrackTranslator, Data} end
+            )
+        end
+    ).
 %%--------------------------------------------------------------------
 
 -spec push_to_redmine() ->

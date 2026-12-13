@@ -11,20 +11,33 @@ cli() ->
     #{
         arguments => [],
         commands => #{
-            "export_to_csv" => #{
-                arguments => [],
-                handler => fun export_to_csv/1
-            },
-            "import_from_csv" => #{
+            "export" => #{
                 arguments => [
                     #{
-                        name => csv,
-                        default => <<"stdin">>,
+                        name => format,
+                        default => <<"csv">>,
                         type => binary,
-                        help => <<"\"stdin\"  or \"Path\" - path to csv-file">>
+                        help => <<"Type format for exported tracks">>
                     }
                 ],
-                handler => fun import_from_csv/1
+                handler => fun export/1
+            },
+            "import" => #{
+                arguments => [
+                    #{
+                        name => data,
+                        default => <<"stdin">>,
+                        type => binary,
+                        help => <<"\"stdin\"  or \"Path\" - path to file">>
+                    },
+                    #{
+                        name => format,
+                        default => <<"csv">>,
+                        type => binary,
+                        help => <<"Type format for imported tracks">>
+                    }
+                ],
+                handler => fun import/1
             },
             "begin_track" => #{
                 arguments => [
@@ -62,28 +75,40 @@ cli() ->
         }
     }.
 
-export_to_csv(#{}) ->
+export(Arg = #{}) ->
+    Req =
+        fun() ->
+            either:right(
+                request:encode(
+                    #{
+                        request => <<"export">>,
+                        format => maps:get(format, Arg)
+                    },
+                    oneline
+                )
+            )
+        end,
     ProcessResp =
         fun
-            (#{type := ok, data := CSV}) ->
-                io:format("~ts\n", [CSV]),
+            (#{type := ok, data := Data}) ->
+                io:format("~ts\n", [Data]),
                 ok;
             (_) ->
                 nomatch
         end,
-    Req =
-        fun() ->
-            either:right(request:encode(#{request => <<"export_to_csv">>}, oneline))
-        end,
     process_request(Req, ProcessResp).
 
-import_from_csv(#{csv := <<"stdin">>}) ->
+import(Arg = #{data := <<"stdin">>}) ->
     Req =
         fun() ->
-            CSV = unicode:characters_to_binary(read_all_io(standard_io, [])),
+            Data = unicode:characters_to_binary(read_all_io(standard_io, [])),
             either:right(
                 request:encode(
-                    #{request => <<"import_from_csv">>, csv => CSV},
+                    #{
+                        request => <<"import">>,
+                        data => Data,
+                        format => maps:get(format, Arg)
+                    },
                     oneline
                 )
             )
@@ -96,22 +121,26 @@ import_from_csv(#{csv := <<"stdin">>}) ->
                 nomatch
         end,
     process_request(Req, ProcessResp);
-import_from_csv(#{csv := Path}) ->
+import(Arg = #{data := Path}) ->
     Req =
         fun() ->
             case file:read_file(Path) of
                 {ok, Binary} ->
-                    CSV = unicode:characters_to_binary(Binary),
+                    Data = unicode:characters_to_binary(Binary),
                     either:right(
                         request:encode(
-                            #{request => <<"import_from_csv">>, csv => CSV},
+                            #{
+                                request => <<"import">>,
+                                data => Data,
+                                format => maps:get(format, Arg)
+                            },
                             oneline
                         )
                     );
                 {error, Reason} ->
                     either:left(
                         response:error_response(
-                            read_csv_file,
+                            read_import_file,
                             unicode:characters_to_binary(file:format_error(Reason))
                         )
                     )

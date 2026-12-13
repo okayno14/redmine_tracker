@@ -6,38 +6,70 @@
 
 -export([route/1]).
 
-route(#{request := <<"export_to_csv">>}) ->
+route(Arg = #{request := <<"export">>}) ->
+    #{<<"format">> := Format} = Arg,
     {
         fun() ->
-            track_composed:export_to_csv()
+            track_composed:export(Format)
         end,
         fun(Either) ->
             case {either:is_right(Either), either:extract(Either)} of
-                {true, CSV} -> response:ok_response(CSV);
+                {true, Data} -> response:ok_response(Data);
+                {false, {throw, {error, {unknown_format, Format}}}} ->
+                    response:error_response(
+                        unknown_format,
+                        %% TODO вынести в отдельную функцию
+                        %% TODO надо написать опасный characters_to_binary, чтобы eqwalizer перестал триггериться
+                        unicode:characters_to_binary([
+                            ~"No translator for ", ~"\"", Format, ~"\"", ~" ", ~"format."
+                        ])
+                    );
                 _ -> nomatch
             end
         end
     };
-route(#{request := <<"import_from_csv">>, <<"csv">> := CSV}) ->
+route(Arg = #{request := <<"import">>}) ->
+    #{<<"data">> := Data, <<"format">> := Format} = Arg,
     {
         fun() ->
-            track_composed:import_from_csv(CSV)
+            track_composed:import(Data, Format)
         end,
         fun(Either) ->
             case {either:is_right(Either), either:extract(Either)} of
                 {true, ok} ->
-                    response:ok_response(CSV);
+                    response:ok_response(Data);
                 {false, {throw, {error, Msg}}} when is_binary(Msg) ->
                     response:error_response(bad_import, Msg);
-                {false, {throw, {error, {bad_csv, Line}, Error}}} ->
+                {false, {throw, {error, {import, Msg}}}} ->
+                    response:error_response(import_error, Msg);
+                {false, {throw, {error, {unknown_format, Format}}}} ->
                     response:error_response(
-                        bad_csv,
-                        unicode:characters_to_binary(
-                            io_lib:format("Bad csv-line: ~ts\nReason:~p", [Line, Error])
-                        )
+                        unknown_format,
+                        %% TODO вынести в отдельную функцию
+                        unicode:characters_to_binary([
+                            ~"No translator for ", ~"\"", Format, ~"\"", ~" ", ~"format."
+                        ])
                     );
-                {false, {throw, {error, bad_csv}}} ->
-                    response:error_response(bad_csv, <<"unknown csv-error">>);
+                {false, {throw, {error, {invalid, ErrorList}}}} ->
+                    ErrorList2 =
+                        lists:map(
+                            fun({TrackID, ValidateErr}) ->
+                                [
+                                    ~"Track:", ~" ", erlang:integer_to_binary(TrackID), ~"\n",
+                                    io_lib:format("~p\n", [ValidateErr])
+                                ]
+                            end,
+                            ErrorList
+                        ),
+                    response:error_response(
+                        invalid,
+                        unicode:characters_to_binary([~"Validation error:\n" | ErrorList2])
+                    );
+                {false, {throw, {error, {activities, not_found}}}} ->
+                    response:error_response(
+                        activities,
+                        ~"Activities DB not found. Impossible to import."
+                    );
                 _V ->
                     nomatch
             end
