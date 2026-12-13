@@ -45,12 +45,32 @@
     io_lib:chars().
 %%--------------------------------------------------------------------
 format_total_summary_task(TotalSummaryTask) ->
+    total_summary_task_to_table(
+        total_summary_task_sorted(TotalSummaryTask)
+    ).
+
+%% reverse order
+-spec total_summary_task_sorted(X :: total_summary_task()) ->
+    [{Task :: unicode:unicode_binary(), Hours :: float()}].
+total_summary_task_sorted(X) ->
+    lists:sort(
+        fun(_A = {_TaskA, HoursA}, _B = {_TaskB, HoursB}) ->
+            not (HoursA =< HoursB)
+        end,
+        maps:to_list(X)
+    ).
+
+-spec total_summary_task_to_table(
+    X :: [{Task :: unicode:unicode_binary(), Hours :: float()}]
+) ->
+    io_lib:chars().
+total_summary_task_to_table(X) ->
     Body =
         lists:map(
             fun({Task, Hours}) ->
                 io_lib:format("|~10s|~10s|", [Task, format_hours(Hours)])
             end,
-            maps:to_list(TotalSummaryTask)
+            X
         ),
 
     lists:join(
