@@ -6,6 +6,8 @@
     begin_track/4,
     %% если последний трекинг незавершённый, то завершаем его
     end_track_last/0,
+    %% напечатать таблицу со статистикой
+    summary/0,
     %% экспортировать всю базу в формат
     export/1,
     %% переписать всю базу содержимым формата
@@ -171,6 +173,30 @@ end_track_last() ->
         )
     end,
     db:transaction(F).
+
+%%--------------------------------------------------------------------
+-spec summary() ->
+    db:transaction_ret(unicode:unicode_binary()).
+%%--------------------------------------------------------------------
+summary() ->
+    db:transaction(
+        fun() ->
+            {TotalSummaryTask, TotalSummaryDate, DailySummary} = tracks:summary(tracks:all()),
+            Bin =
+                unicode:characters_to_binary([
+                    "Daily summary:\n\n",
+                    tracks:format_daily_summary(DailySummary), "\n\n",
+                    "Total summary by date:\n\n",
+                    tracks:format_total_summary_date(TotalSummaryDate), "\n\n",
+                    "Total summary by task:\n\n",
+                    tracks:format_total_summary_task(TotalSummaryTask), "\n\n"
+                ]),
+            %% made eqwalizer happy
+            true = is_binary(Bin),
+            Bin
+        end
+    ).
+%%--------------------------------------------------------------------
 
 %%--------------------------------------------------------------------
 -spec export(Format :: unicode:unicode_binary()) ->
