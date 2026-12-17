@@ -182,6 +182,11 @@ summary() ->
     db:transaction(
         fun() ->
             {TotalSummaryTask, TotalSummaryDate, DailySummary} = tracks:summary(tracks:all()),
+            TotalHours =
+                erlang:float_to_list(
+                    maps:fold(fun(_K, V, Acc) -> Acc + V end, 0, TotalSummaryDate),
+                    [{decimals, 2}]
+                ),
             Bin =
                 unicode:characters_to_binary([
                     "Daily summary:\n\n",
@@ -189,7 +194,8 @@ summary() ->
                     "Total summary by date:\n\n",
                     tracks:format_total_summary_date(TotalSummaryDate), "\n\n",
                     "Total summary by task:\n\n",
-                    tracks:format_total_summary_task(TotalSummaryTask), "\n"
+                    tracks:format_total_summary_task(TotalSummaryTask), "\n\n",
+                    "Total hours:", " ", TotalHours, "\n"
                 ]),
             %% made eqwalizer happy
             true = is_binary(Bin),
