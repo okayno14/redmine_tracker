@@ -4,8 +4,6 @@ let
 in
 pkgs_otp27.mkShell {
   packages = with pkgs_otp27; [
-    # TODO remove?
-    gcc
     beam27Packages.erlang
     beam27Packages.rebar3
     erlang-language-platform
