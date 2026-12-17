@@ -14,7 +14,7 @@ with pkgs_otp27;
   checkouts =
     (beam27Packages.fetchRebar3Deps {
       inherit name version src;
-      sha256 = "sha256-Co8BNOg3K3+8YTtib/n6JqfkJ2cTDW6jRSrNYXzvT78=";
+      sha256 = "sha256-bm7PcyB/rMqkFkUQoDqbO0jqeg2IUGRF3nSP4JJPyrA=";
     }).overrideAttrs
       (old: {
         nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ git ];
