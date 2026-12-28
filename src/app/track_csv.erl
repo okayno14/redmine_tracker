@@ -262,6 +262,7 @@ from_csv_(CSV, Activities) ->
                     end
                 )
             end,
+            %% TODO заменить на кастомный разделитель полей: если встретили "", то игнорировать "," внутри
             fun(Either) ->
                 either:map(Either, fun(X) -> string:split(X, <<",">>, all) end)
             end,
@@ -271,6 +272,71 @@ from_csv_(CSV, Activities) ->
         ],
         either:right(CSV)
     ).
+
+% <file>        ::= <record> | <record> <CRLF> <file>
+% <record>      ::= <field> | <field> "," <record>
+% <field>       ::= <escaped> | <non-escaped>
+
+% <escaped>     ::= '"' <escaped-body> '"'
+% <escaped-body>::= "" | <escaped-char> <escaped-body>
+% <escaped-char>::= <TEXTDATA> | "," | <CR> | <LF> | '""'
+
+% <non-escaped> ::= "" | <TEXTDATA> <non-escaped>
+
+-spec parse_records(
+    unicode:unicode_binary(),
+    Record :: [unicode:unicode_binary()],
+    Out :: [[unicode:unicode_binary()]]
+) ->
+    [[unicode:unicode_binary()]].
+parse_records(<<>>, _, Out) ->
+    lists:reverse(
+        % elp:ignore W0066 (lists_map_to_comprehension)
+        lists:map(fun lists:reverse/1, Out)
+    );
+parse_records(CSV, Record, Out) ->
+    case parse_field(CSV, start, <<>>) of
+        {Rest, {out, end_of_record}, Field} ->
+            parse_records(
+                Rest,
+                [],
+                [[Field | Record] | Out]
+            );
+        {Rest, {out, field}, Field} ->
+            parse_records(
+                Rest,
+                [Field | Record],
+                Out
+            )
+    end.
+
+parse_field(<<"\"", EscapedBody/binary>>, start, _Out = <<>>) ->
+    parse_field(EscapedBody, escaped, <<"\"">>);
+parse_field(Body, start, Out = <<>>) ->
+    parse_field(Body, non_escaped, Out);
+
+parse_field(Rest, State = {out, _}, Out) ->
+    {Rest, State, Out};
+
+%% TODO здесь если дошли до <<>> и не вышли из стейта -> нам подали некорректную строку, вернём ошибку
+parse_field(<<"\"\"", Rest/binary>>, escaped, Out) ->
+    parse_field(Rest, escaped, <<Out/binary, "\"\"">>);
+%% TODO просто \n?
+parse_field(<<"\"\r\n", Rest/binary>>, escaped, Out) ->
+    parse_field(Rest, {out, end_of_record}, <<Out/binary, "\"">>);
+parse_field(<<"\",", Rest/binary>>, escaped, Out) ->
+    parse_field(Rest, {out, field}, <<Out/binary, "\"">>);
+parse_field(<<Char:1/binary, Rest/binary>>, escaped, Out) ->
+    parse_field(Rest, escaped, <<Out/binary, Char/binary>>);
+
+%% TODO здесь если дошли до <<>> и не вышли из стейта -> нам подали некорректную строку, вернём ошибку
+%% TODO просто \n?
+parse_field(<<"\r\n", Rest/binary>>, non_escaped, Out) ->
+    parse_field(Rest, {out, end_of_record}, Out);
+parse_field(<<",", Rest/binary>>, non_escaped, Out) ->
+    parse_field(Rest, {out, field}, Out);
+parse_field(<<Char:1/binary, Rest/binary>>, non_escaped, Out) ->
+    parse_field(Rest, non_escaped, <<Out/binary, Char/binary>>).
 %%--------------------------------------------------------------------
 
 %%--------------------------------------------------------------------
@@ -308,6 +374,57 @@ format_from_csv_reason({bad_csv, Msg}) ->
 
 -ifdef(TEST).
 -include_lib("eunit/include/eunit.hrl").
+
+parse_records_test() ->
+    ?assertEqual(
+        [
+            [<<"q">>, <<"w">>, <<"e">>],
+            [<<"a">>, <<"b">>, <<"c">>]
+        ],
+        parse_records(
+            <<
+                "q,w,e\r\n",
+                "a,b,c\r\n"
+            >>,
+            [],
+            []
+        )
+    ).
+
+parse_records_2_test() ->
+    ?assertEqual(
+        [
+            [<<"blabla">>, <<"w">>, <<"e">>],
+            [<<"a">>, <<"b">>, <<"c">>]
+        ],
+        parse_records(
+            <<
+                "blabla,w,e\r\n",
+                "a,b,c\r\n"
+            >>,
+            [],
+            []
+        )
+    ).
+
+parse_records_3_test() ->
+    ?assertEqual(
+        [
+            [<<"\"escaped, with comma\"">>, <<"w">>, <<"e">>],
+            [<<"a">>, <<"b">>, <<"c">>]
+        ],
+        parse_records(
+            <<
+                "\"escaped, with comma\",w,e\r\n",
+                "a,b,c\r\n"
+            >>,
+            [],
+            []
+        )
+    ).
+
+parse_records_4_test() ->
+    io:format(user, "~p\n", [parse_records(<<"blablabla">>, [], [])]).
 
 to_csv_test() ->
     ?assertEqual(
