@@ -18,6 +18,9 @@
     | {timestamp_begin, {bad_datetime, Msg :: unicode:unicode_binary()}}
     | {id, Msg :: unicode:unicode_binary()}
     | {activity, not_found}
+    %% bad csv format
+    | {bad_format, Msg :: unicode:unicode_binary()}
+    %% data isn't csv
     | {bad_csv, Msg :: unicode:unicode_binary()}.
 
 %%--------------------------------------------------------------------
@@ -43,7 +46,7 @@ export(L) ->
     H = #{} = erlang:hd(L),
     Args2 =
         lists:foldl(
-            fun(Map = #{}, #{csv := CSV, timestamp := TS}) when is_list(CSV) ->
+            fun(Map = #{}, #{csv := CSV, timestamp := TS}) ->
                 Sep =
                     compose:if_else(
                         fun(Map2) ->
@@ -52,27 +55,25 @@ export(L) ->
                                 TS
                             )
                         end,
-                        fun(_) -> [~"\n"] end,
-                        fun(_) -> [~"\n", ~"\n"] end,
+                        fun(_) -> ~"\n" end,
+                        fun(_) -> ~"\n\n" end,
                         Map
                     ),
+                Record = export_(Map),
+                Record2 = <<Record/binary, Sep/binary>>,
                 #{
-                    csv => [export_(Map), Sep | CSV],
+                    csv => <<CSV/binary, Record2/binary>>,
                     timestamp => maps:get(timestamp_begin, Map)
                 }
             end,
             #{
-                csv => [],
+                csv => <<>>,
                 timestamp => maps:get(timestamp_begin, H)
             },
             L
         ),
-    #{csv := L2 = [_ | _]} = Args2,
-    [_ | T] = lists:reverse(L2),
-    % eqwalizer:ignore
-    Ret = unicode:characters_to_binary(T),
-    true = is_binary(Ret),
-    Ret.
+    #{csv := CSV} = Args2,
+    CSV.
 
 export_(Map) ->
     #{
@@ -91,6 +92,7 @@ export_(Map) ->
     TaskBin = Task,
     TsBeginBin = datetime:to_binary(TsBegin),
     TsEndBin = datetime:to_binary(TsEnd),
+    %% TODO если есть ',' или '"', то надо сделать экранирование
     DescBin = Desc,
     <<
         IDBin/binary, ",",
@@ -100,7 +102,7 @@ export_(Map) ->
         "\"", TsBeginBin/binary, "\"", ",",
         "\"", TsEndBin/binary, "\"", ",",
         "\"", DescBin/binary, "\"", ",",
-        StateBin/binary, ";"
+        StateBin/binary
     >>.
 %%--------------------------------------------------------------------
 
@@ -134,33 +136,41 @@ import_from_csv(X, Bin) ->
         [track:track()]
     ).
 from_csv(CSV, Activities) ->
-    X =
-        lists:foldl(
-            fun
-                (~"", Either) -> Either;
-                (Line, Either) when is_binary(Line) ->
-                    either:flatmap(
-                        Either,
-                        fun(Acc) ->
-                            either:cata(
-                                from_csv_(Line, Activities),
-                                fun({error, Reason}) -> {error, {Reason, Line}} end,
-                                fun(Map) -> [Map | Acc] end
+    X = parse_records(CSV, [], []),
+    X2 =
+        either:flatmap(
+            X,
+            fun(CsvParsed) ->
+                lists:foldl(
+                    fun
+                        ([<<>>], Either) ->
+                            Either;
+                        (RecordParsed, Either) ->
+                            either:flatmap(
+                                Either,
+                                fun(Acc) ->
+                                    either:cata(
+                                        from_csv_(RecordParsed, Activities),
+                                        %% TODO приложить оригинальный текст: RecordParsed -> Record
+                                        fun({error, Reason}) -> {error, Reason} end,
+                                        fun(Map) -> [Map | Acc] end
+                                    )
+                                end
                             )
-                        end
-                    )
-            end,
-            either:right([]),
-            string:split(CSV, <<"\n">>, all)
+                    end,
+                    either:right([]),
+                    CsvParsed
+                )
+            end
         ),
-    either:map(X, fun lists:reverse/1).
+    either:map(X2, fun lists:reverse/1).
 
 -spec from_csv_(CSV :: unicode:unicode_binary(), Activities :: track:activities()) ->
     either:either(
         from_csv_reason(),
         track:track()
     ).
-%% TODO отрефакторить: поделить на шаги, переименовать переменные
+%% TODO отрефакторить: поделить на шаги, переименовать переменные, вохможно сделать import 1-й большой композицией
 from_csv_(CSV, Activities) ->
     compose:compose(
         [
@@ -258,16 +268,9 @@ from_csv_(CSV, Activities) ->
                     Either,
                     fun
                         (X = [_, _, _, _, _, _, _, _]) -> either:right(X);
-                        (_) -> either:left({error, {bad_csv, ~"Failed to split csv-line"}})
+                        (_) -> either:left({error, {bad_format, ~"Failed to split csv-line"}})
                     end
                 )
-            end,
-            %% TODO заменить на кастомный разделитель полей: если встретили "", то игнорировать "," внутри
-            fun(Either) ->
-                either:map(Either, fun(X) -> string:split(X, <<",">>, all) end)
-            end,
-            fun(Either) ->
-                either:map(Either, fun(X) -> string:trim(X, trailing, ";") end)
             end
         ],
         either:right(CSV)
@@ -288,26 +291,35 @@ from_csv_(CSV, Activities) ->
     Record :: [unicode:unicode_binary()],
     Out :: [[unicode:unicode_binary()]]
 ) ->
-    [[unicode:unicode_binary()]].
+    either:either(
+        {error, {bad_record, [unicode:unicode_binary()]}},
+        [[unicode:unicode_binary()]]
+    ).
 parse_records(<<>>, _, Out) ->
-    lists:reverse(
-        % elp:ignore W0066 (lists_map_to_comprehension)
-        lists:map(fun lists:reverse/1, Out)
-    );
-parse_records(CSV, Record, Out) ->
-    case parse_field(CSV, start, <<>>) of
-        {Rest, {out, end_of_record}, Field} ->
+    Out2 =
+        lists:reverse(
+            % elp:ignore W0066 (lists_map_to_comprehension)
+            lists:map(fun lists:reverse/1, Out)
+        ),
+    either:right(Out2);
+parse_records({error, Rest}, Record, _Out) ->
+    either:left({error, {bad_record, lists:reverse([Rest | Record])}});
+parse_records(Rest, Record, Out) ->
+    case parse_field(Rest, start, <<>>) of
+        {Rest2, {out, end_of_record}, Field} ->
             parse_records(
-                Rest,
+                Rest2,
                 [],
                 [[Field | Record] | Out]
             );
-        {Rest, {out, field}, Field} ->
+        {Rest2, {out, field}, Field} ->
             parse_records(
-                Rest,
+                Rest2,
                 [Field | Record],
                 Out
-            )
+            );
+        error ->
+            parse_records({error, Rest}, Record, Out)
     end.
 
 parse_field(<<"\"", EscapedBody/binary>>, start, _Out = <<>>) ->
@@ -318,39 +330,47 @@ parse_field(Body, start, Out = <<>>) ->
 parse_field(Rest, State = {out, _}, Out) ->
     {Rest, State, Out};
 
-%% TODO здесь если дошли до <<>> и не вышли из стейта -> нам подали некорректную строку, вернём ошибку
 parse_field(<<"\"\"", Rest/binary>>, escaped, Out) ->
     parse_field(Rest, escaped, <<Out/binary, "\"\"">>);
-%% TODO просто \n?
+parse_field(<<"\"\n", Rest/binary>>, escaped, Out) ->
+    parse_field(Rest, {out, end_of_record}, <<Out/binary, "\"">>);
+
+%% TODO также надо добавить замену '""', т.к. в csv так экранируется кавычка.
+%% TODO Также надо убрать кавычки для экранированных полей, потому что наша задача - отдать клиенту строку в том виде, в котором она бы была без csv-формата
 parse_field(<<"\"\r\n", Rest/binary>>, escaped, Out) ->
     parse_field(Rest, {out, end_of_record}, <<Out/binary, "\"">>);
 parse_field(<<"\",", Rest/binary>>, escaped, Out) ->
     parse_field(Rest, {out, field}, <<Out/binary, "\"">>);
+
 parse_field(<<Char:1/binary, Rest/binary>>, escaped, Out) ->
     parse_field(Rest, escaped, <<Out/binary, Char/binary>>);
+parse_field(<<>>, escaped, Out) ->
+    error;
 
-%% TODO здесь если дошли до <<>> и не вышли из стейта -> нам подали некорректную строку, вернём ошибку
-%% TODO просто \n?
+parse_field(<<"\n", Rest/binary>>, non_escaped, Out) ->
+    parse_field(Rest, {out, end_of_record}, Out);
 parse_field(<<"\r\n", Rest/binary>>, non_escaped, Out) ->
     parse_field(Rest, {out, end_of_record}, Out);
 parse_field(<<",", Rest/binary>>, non_escaped, Out) ->
     parse_field(Rest, {out, field}, Out);
 parse_field(<<Char:1/binary, Rest/binary>>, non_escaped, Out) ->
-    parse_field(Rest, non_escaped, <<Out/binary, Char/binary>>).
+    parse_field(Rest, non_escaped, <<Out/binary, Char/binary>>);
+parse_field(<<>>, non_escaped, Out) ->
+    error.
 %%--------------------------------------------------------------------
 
 %%--------------------------------------------------------------------
--spec format_import_error(
-    {error, {from_csv_reason(), Line :: unicode:unicode_binary()}}
-) ->
-    {error, Reason :: unicode:unicode_binary()}.
+% -spec format_import_error(
+%     {error, {from_csv_reason(), Line :: unicode:unicode_binary()}}
+% ) ->
+%     {error, Reason :: unicode:unicode_binary()}.
 
-format_import_error({error, {Reason, Line}}) ->
+format_import_error({error, Reason}) ->
     {
         error,
         unicode:characters_to_binary([
-            ~"Error: ", format_from_csv_reason(Reason), ~"\n",
-            ~"csv-line: ", Line
+            ~"Error: ", format_from_csv_reason(Reason), ~"\n"
+            % ~"csv-line: ", Line
         ])
     }.
 
@@ -364,8 +384,10 @@ format_from_csv_reason({id, Msg}) ->
     <<"id: ", Msg/binary>>;
 format_from_csv_reason({activity, not_found}) ->
     ~"activity: not found";
-format_from_csv_reason({bad_csv, Msg}) ->
-    <<"bad csv: ", Msg/binary>>.
+format_from_csv_reason({bad_format, Msg}) ->
+    <<"bad format: ", Msg/binary>>;
+format_from_csv_reason({bad_record, Record}) ->
+    unicode:characters_to_binary([<<"csv parsing failed. bad record:\n">>, Record]).
 %%--------------------------------------------------------------------
 
 %%%===================================================================
@@ -381,13 +403,15 @@ parse_records_test() ->
             [<<"q">>, <<"w">>, <<"e">>],
             [<<"a">>, <<"b">>, <<"c">>]
         ],
-        parse_records(
-            <<
-                "q,w,e\r\n",
-                "a,b,c\r\n"
-            >>,
-            [],
-            []
+        either:extract(
+            parse_records(
+                <<
+                    "q,w,e\r\n",
+                    "a,b,c\r\n"
+                >>,
+                [],
+                []
+            )
         )
     ).
 
@@ -397,13 +421,15 @@ parse_records_2_test() ->
             [<<"blabla">>, <<"w">>, <<"e">>],
             [<<"a">>, <<"b">>, <<"c">>]
         ],
-        parse_records(
-            <<
-                "blabla,w,e\r\n",
-                "a,b,c\r\n"
-            >>,
-            [],
-            []
+        either:extract(
+            parse_records(
+                <<
+                    "blabla,w,e\r\n",
+                    "a,b,c\r\n"
+                >>,
+                [],
+                []
+            )
         )
     ).
 
@@ -413,22 +439,39 @@ parse_records_3_test() ->
             [<<"\"escaped, with comma\"">>, <<"w">>, <<"e">>],
             [<<"a">>, <<"b">>, <<"c">>]
         ],
-        parse_records(
-            <<
-                "\"escaped, with comma\",w,e\r\n",
-                "a,b,c\r\n"
-            >>,
-            [],
-            []
+        either:extract(
+            parse_records(
+                <<
+                    "\"escaped, with comma\",w,e\r\n",
+                    "a,b,c\r\n"
+                >>,
+                [],
+                []
+            )
+        )
+    ).
+
+parse_records_5_test() ->
+    ?assertEqual(
+        [
+            [<<"1">>, <<"\"Redmine Tracker\"">>, <<"\"228\"">>, <<"Code">>, <<"\"2026-02-25 22:42:00\"">>, <<"\"2026-02-25 22:50:00\"">>, <<"\"tested csv-export\"">>, <<"tracking;">>]
+        ],
+        either:extract(
+            parse_records(
+                <<"1,\"Redmine Tracker\",\"228\",Code,\"2026-02-25 22:42:00\",\"2026-02-25 22:50:00\",\"tested csv-export\",tracking;\r\n">>,
+                [],
+                []
+            )
         )
     ).
 
 parse_records_4_test() ->
-    io:format(user, "~p\n", [parse_records(<<"blablabla">>, [], [])]).
+    {error, {bad_record, Record}} = either:extract(parse_records(<<"blablabla">>, [], [])),
+    io:format(user, "Bad CSV. Line:\n~s\n", [Record]).
 
 to_csv_test() ->
     ?assertEqual(
-        <<"1,\"Redmine Tracker\",\"228\",Code,\"2026-02-25 22:42:00\",\"2026-02-25 22:50:00\",\"tested csv-export\",tracking;">>,
+        <<"1,\"Redmine Tracker\",\"228\",Code,\"2026-02-25 22:42:00\",\"2026-02-25 22:50:00\",\"tested csv-export\",tracking\n">>,
         export([
             track:to_map(
                 track:make(
