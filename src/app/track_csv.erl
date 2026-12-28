@@ -132,11 +132,18 @@ import_from_csv(X, Bin) ->
 %%--------------------------------------------------------------------
 -spec from_csv(CSV :: unicode:unicode_binary(), Activities :: track:activities()) ->
     either:either(
-        {error, from_csv_reason()},
+        {error, {from_csv_reason(), Line :: unicode:unicode_binary()}},
         [track:track()]
     ).
 from_csv(CSV, Activities) ->
-    X = parse_records(CSV, [], []),
+    X =
+        either:leftmap(
+            parse_records(CSV, [], []),
+            fun({error, {bad_record, Record}}) ->
+                Line = unicode:characters_to_binary([Record, <<"\n">>]),
+                {error, {bad_record, Line}}
+            end
+        ),
     X2 =
         either:flatmap(
             X,
@@ -151,8 +158,10 @@ from_csv(CSV, Activities) ->
                                 fun(Acc) ->
                                     either:cata(
                                         from_csv_(RecordParsed, Activities),
-                                        %% TODO приложить оригинальный текст: RecordParsed -> Record
-                                        fun({error, Reason}) -> {error, Reason} end,
+                                        fun({error, Reason}) ->
+                                            Line = unicode:characters_to_binary(RecordParsed),
+                                            {error, {Reason, Line}}
+                                        end,
                                         fun(Map) -> [Map | Acc] end
                                     )
                                 end
@@ -360,17 +369,17 @@ parse_field(<<>>, non_escaped, Out) ->
 %%--------------------------------------------------------------------
 
 %%--------------------------------------------------------------------
-% -spec format_import_error(
-%     {error, {from_csv_reason(), Line :: unicode:unicode_binary()}}
-% ) ->
-%     {error, Reason :: unicode:unicode_binary()}.
+-spec format_import_error(
+    {error, {from_csv_reason(), Line :: unicode:unicode_binary()}}
+) ->
+    {error, Reason :: unicode:unicode_binary()}.
 
-format_import_error({error, Reason}) ->
+format_import_error({error, {Reason, Line}}) ->
     {
         error,
         unicode:characters_to_binary([
-            ~"Error: ", format_from_csv_reason(Reason), ~"\n"
-            % ~"csv-line: ", Line
+            ~"Error: ", format_from_csv_reason(Reason), ~"\n",
+            ~"csv-line: ", Line
         ])
     }.
 
@@ -386,8 +395,8 @@ format_from_csv_reason({activity, not_found}) ->
     ~"activity: not found";
 format_from_csv_reason({bad_format, Msg}) ->
     <<"bad format: ", Msg/binary>>;
-format_from_csv_reason({bad_record, Record}) ->
-    unicode:characters_to_binary([<<"csv parsing failed. bad record:\n">>, Record]).
+format_from_csv_reason(bad_record) ->
+    unicode:characters_to_binary(<<"csv parsing failed. bad record.">>).
 %%--------------------------------------------------------------------
 
 %%%===================================================================
