@@ -331,25 +331,23 @@ parse_records(Rest, Record, Out) ->
             parse_records({error, Rest}, Record, Out)
     end.
 
-parse_field(<<"\"", EscapedBody/binary>>, start, _Out = <<>>) ->
-    parse_field(EscapedBody, escaped, <<"\"">>);
+parse_field(<<"\"", EscapedBody/binary>>, start, Out = <<>>) ->
+    parse_field(EscapedBody, escaped, Out);
 parse_field(Body, start, Out = <<>>) ->
     parse_field(Body, non_escaped, Out);
 
 parse_field(Rest, State = {out, _}, Out) ->
     {Rest, State, Out};
 
+%% escaped state must return binary as is - without csv escapings
 parse_field(<<"\"\"", Rest/binary>>, escaped, Out) ->
-    parse_field(Rest, escaped, <<Out/binary, "\"\"">>);
+    parse_field(Rest, escaped, <<Out/binary, "\"">>);
 parse_field(<<"\"\n", Rest/binary>>, escaped, Out) ->
-    parse_field(Rest, {out, end_of_record}, <<Out/binary, "\"">>);
-
-%% TODO также надо добавить замену '""', т.к. в csv так экранируется кавычка.
-%% TODO Также надо убрать кавычки для экранированных полей, потому что наша задача - отдать клиенту строку в том виде, в котором она бы была без csv-формата
+    parse_field(Rest, {out, end_of_record}, Out);
 parse_field(<<"\"\r\n", Rest/binary>>, escaped, Out) ->
-    parse_field(Rest, {out, end_of_record}, <<Out/binary, "\"">>);
+    parse_field(Rest, {out, end_of_record}, Out);
 parse_field(<<"\",", Rest/binary>>, escaped, Out) ->
-    parse_field(Rest, {out, field}, <<Out/binary, "\"">>);
+    parse_field(Rest, {out, field}, Out);
 
 parse_field(<<Char:1/binary, Rest/binary>>, escaped, Out) ->
     parse_field(Rest, escaped, <<Out/binary, Char/binary>>);
@@ -445,7 +443,7 @@ parse_records_2_test() ->
 parse_records_3_test() ->
     ?assertEqual(
         [
-            [<<"\"escaped, with comma\"">>, <<"w">>, <<"e">>],
+            [<<"escaped, with comma">>, <<"w">>, <<"e">>],
             [<<"a">>, <<"b">>, <<"c">>]
         ],
         either:extract(
@@ -463,7 +461,7 @@ parse_records_3_test() ->
 parse_records_5_test() ->
     ?assertEqual(
         [
-            [<<"1">>, <<"\"Redmine Tracker\"">>, <<"\"228\"">>, <<"Code">>, <<"\"2026-02-25 22:42:00\"">>, <<"\"2026-02-25 22:50:00\"">>, <<"\"tested csv-export\"">>, <<"tracking;">>]
+            [<<"1">>, <<"Redmine Tracker">>, <<"228">>, <<"Code">>, <<"2026-02-25 22:42:00">>, <<"2026-02-25 22:50:00">>, <<"tested csv-export">>, <<"tracking;">>]
         ],
         either:extract(
             parse_records(
