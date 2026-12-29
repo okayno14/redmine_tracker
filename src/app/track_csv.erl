@@ -284,17 +284,63 @@ from_csv_(CSV, Activities) ->
         ],
         either:right(CSV)
     ).
+%%--------------------------------------------------------------------
 
-% <file>        ::= <record> | <record> <CRLF> <file>
-% <record>      ::= <field> | <field> "," <record>
-% <field>       ::= <escaped> | <non-escaped>
+%%--------------------------------------------------------------------
+-spec format_import_error(
+    {error, {from_csv_reason(), Line :: unicode:unicode_binary()}}
+) ->
+    {error, Reason :: unicode:unicode_binary()}.
 
-% <escaped>     ::= '"' <escaped-body> '"'
-% <escaped-body>::= "" | <escaped-char> <escaped-body>
-% <escaped-char>::= <TEXTDATA> | "," | <CR> | <LF> | '""'
+format_import_error({error, {Reason, Line}}) ->
+    {
+        error,
+        unicode:characters_to_binary([
+            ~"Error: ", format_from_csv_reason(Reason), ~"\n",
+            ~"csv-line: ", Line
+        ])
+    }.
 
-% <non-escaped> ::= "" | <TEXTDATA> <non-escaped>
+format_from_csv_reason({state, Msg}) ->
+    <<"state: ", Msg/binary>>;
+format_from_csv_reason({timestamp_end, {bad_datetime, Msg}}) ->
+    <<"timestamp_end: ", Msg/binary>>;
+format_from_csv_reason({timestamp_begin, {bad_datetime, Msg}}) ->
+    <<"timestamp_begin: ", Msg/binary>>;
+format_from_csv_reason({id, Msg}) ->
+    <<"id: ", Msg/binary>>;
+format_from_csv_reason({activity, not_found}) ->
+    ~"activity: not found";
+format_from_csv_reason({bad_format, Msg}) ->
+    <<"bad format: ", Msg/binary>>;
+format_from_csv_reason(bad_record) ->
+    unicode:characters_to_binary(<<"csv parsing failed. bad record.">>).
+%%--------------------------------------------------------------------
 
+%%%===================================================================
+%%% csv_lib
+%%%===================================================================
+
+%%--------------------------------------------------------------------
+%% BNF for CSV
+%%
+%% <file>        ::= <record> | <record> <CRLF> <file>
+%% <record>      ::= <field> | <field> "," <record>
+%% <field>       ::= <escaped> | <non-escaped>
+%%
+%% <escaped>     ::= '"' <escaped-body> '"'
+%% <escaped-body>::= "" | <escaped-char> <escaped-body>
+%% <escaped-char>::= <TEXTDATA> | "," | <CR> | <LF> | '""'
+%%
+%% <non-escaped> ::= "" | <TEXTDATA> <non-escaped>
+
+%% @doc Parses CSV-binary to list of records.
+%% @returns
+%% <pre>
+%% Out: List of CSV-records. For quoted fields returns binary as is - without csv escapings
+%% error: Some line doesn't have record separator (CRLF | LF)
+%% </pre>
+%% @end
 -spec parse_records(
     unicode:unicode_binary(),
     Record :: [unicode:unicode_binary()],
@@ -339,7 +385,6 @@ parse_field(Body, start, Out = <<>>) ->
 parse_field(Rest, State = {out, _}, Out) ->
     {Rest, State, Out};
 
-%% escaped state must return binary as is - without csv escapings
 parse_field(<<"\"\"", Rest/binary>>, escaped, Out) ->
     parse_field(Rest, escaped, <<Out/binary, "\"">>);
 parse_field(<<"\"\n", Rest/binary>>, escaped, Out) ->
@@ -348,7 +393,6 @@ parse_field(<<"\"\r\n", Rest/binary>>, escaped, Out) ->
     parse_field(Rest, {out, end_of_record}, Out);
 parse_field(<<"\",", Rest/binary>>, escaped, Out) ->
     parse_field(Rest, {out, field}, Out);
-
 parse_field(<<Char:1/binary, Rest/binary>>, escaped, Out) ->
     parse_field(Rest, escaped, <<Out/binary, Char/binary>>);
 parse_field(<<>>, escaped, Out) ->
@@ -364,37 +408,6 @@ parse_field(<<Char:1/binary, Rest/binary>>, non_escaped, Out) ->
     parse_field(Rest, non_escaped, <<Out/binary, Char/binary>>);
 parse_field(<<>>, non_escaped, Out) ->
     error.
-%%--------------------------------------------------------------------
-
-%%--------------------------------------------------------------------
--spec format_import_error(
-    {error, {from_csv_reason(), Line :: unicode:unicode_binary()}}
-) ->
-    {error, Reason :: unicode:unicode_binary()}.
-
-format_import_error({error, {Reason, Line}}) ->
-    {
-        error,
-        unicode:characters_to_binary([
-            ~"Error: ", format_from_csv_reason(Reason), ~"\n",
-            ~"csv-line: ", Line
-        ])
-    }.
-
-format_from_csv_reason({state, Msg}) ->
-    <<"state: ", Msg/binary>>;
-format_from_csv_reason({timestamp_end, {bad_datetime, Msg}}) ->
-    <<"timestamp_end: ", Msg/binary>>;
-format_from_csv_reason({timestamp_begin, {bad_datetime, Msg}}) ->
-    <<"timestamp_begin: ", Msg/binary>>;
-format_from_csv_reason({id, Msg}) ->
-    <<"id: ", Msg/binary>>;
-format_from_csv_reason({activity, not_found}) ->
-    ~"activity: not found";
-format_from_csv_reason({bad_format, Msg}) ->
-    <<"bad format: ", Msg/binary>>;
-format_from_csv_reason(bad_record) ->
-    unicode:characters_to_binary(<<"csv parsing failed. bad record.">>).
 %%--------------------------------------------------------------------
 
 %%%===================================================================
