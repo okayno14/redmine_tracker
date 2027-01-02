@@ -3,7 +3,8 @@
 -behaviour(track_translator).
 
 -export([
-    make/0
+    make/0,
+    header/0
 ]).
 
 %% behaviour track_translator
@@ -73,7 +74,9 @@ export(L) ->
             L
         ),
     #{csv := CSV} = Args2,
-    CSV.
+
+    Header = header(),
+    <<Header/binary, CSV/binary>>.
 
 export_(Map) ->
     #{
@@ -139,8 +142,20 @@ from_csv(CSV, Activities) ->
             end
         ),
     X2 =
-        either:flatmap(
+        either:map(
             X,
+            fun
+                ([]) -> [];
+                (CsvParsed = [H | T]) ->
+                    case H == header_spec() of
+                        true -> T;
+                        false -> CsvParsed
+                    end
+            end
+        ),
+    X3 =
+        either:flatmap(
+            X2,
             fun(CsvParsed) ->
                 lists:foldl(
                     fun
@@ -166,7 +181,7 @@ from_csv(CSV, Activities) ->
                 )
             end
         ),
-    either:map(X2, fun lists:reverse/1).
+    either:map(X3, fun lists:reverse/1).
 
 -spec from_csv_(CSV :: unicode:unicode_binary(), Activities :: track:activities()) ->
     either:either(
@@ -310,6 +325,21 @@ format_from_csv_reason({bad_format, Msg}) ->
 format_from_csv_reason(bad_record) ->
     unicode:characters_to_binary(<<"csv parsing failed. bad record.">>).
 %%--------------------------------------------------------------------
+
+header() ->
+    csv_record(header_spec(), []).
+
+header_spec() ->
+    [
+        <<"Id">>,
+        <<"Project Id">>,
+        <<"Task">>,
+        <<"Activity">>,
+        <<"Timestamp Begin">>,
+        <<"Timestamp End">>,
+        <<"Description">>,
+        <<"State">>
+    ].
 
 %%%===================================================================
 %%% csv_lib
@@ -547,7 +577,10 @@ parse_records_5_test() ->
 
 to_csv_test() ->
     ?assertEqual(
-        <<"1,Redmine Tracker,228,Code,2026-02-25 22:42:00,2026-02-25 22:50:00,tested csv-export,tracking\n">>,
+        <<
+            begin header() end/binary,
+            "1,Redmine Tracker,228,Code,2026-02-25 22:42:00,2026-02-25 22:50:00,tested csv-export,tracking\n"
+        >>,
         export([
             track:to_map(
                 track:make(
@@ -565,7 +598,10 @@ to_csv_test() ->
 
 to_csv_2_test() ->
     ?assertEqual(
-        <<"1,Redmine Tracker,228,Code,2026-02-25 22:42:00,2026-02-25 22:50:00,\"some action a, some action b\",tracking\n">>,
+        <<
+            begin header() end/binary,
+            "1,Redmine Tracker,228,Code,2026-02-25 22:42:00,2026-02-25 22:50:00,\"some action a, some action b\",tracking\n"
+        >>,
         export([
             track:to_map(
                 track:make(
@@ -583,7 +619,10 @@ to_csv_2_test() ->
 
 to_csv_3_test() ->
     ?assertEqual(
-        <<"1,Redmine Tracker,228,Code,2026-02-25 22:42:00,2026-02-25 22:50:00,did \"some action\",tracking\n">>,
+        <<
+            begin header() end/binary,
+            "1,Redmine Tracker,228,Code,2026-02-25 22:42:00,2026-02-25 22:50:00,did \"some action\",tracking\n"
+        >>,
         export([
             track:to_map(
                 track:make(
@@ -601,7 +640,10 @@ to_csv_3_test() ->
 
 to_csv_4_test() ->
     ?assertEqual(
-        <<"1,Redmine Tracker,228,Code,2026-02-25 22:42:00,2026-02-25 22:50:00,\"a, \"\"b\"\", c\",tracking\n">>,
+        <<
+            begin header() end/binary,
+            "1,Redmine Tracker,228,Code,2026-02-25 22:42:00,2026-02-25 22:50:00,\"a, \"\"b\"\", c\",tracking\n"
+        >>,
         export([
             track:to_map(
                 track:make(
@@ -619,7 +661,10 @@ to_csv_4_test() ->
 
 to_csv_5_test() ->
     ?assertEqual(
-        <<"1,Redmine Tracker,228,Code,2026-02-25 22:42:00,2026-02-25 22:50:00,\"a\nb\nc\",tracking\n">>,
+        <<
+            begin header() end/binary,
+            "1,Redmine Tracker,228,Code,2026-02-25 22:42:00,2026-02-25 22:50:00,\"a\nb\nc\",tracking\n"
+        >>,
         export([
             track:to_map(
                 track:make(
@@ -667,6 +712,10 @@ from_csv_test() ->
                 fun erlang:hd/1,
                 fun either:extract/1,
                 fun(X) -> import(X, Activities) end,
+                fun(X) ->
+                    [_ | [Record]] = binary:split(X, <<"\n">>, [trim]),
+                    Record
+                end,
                 fun export/1
             ],
             [track:to_map(Track)]
