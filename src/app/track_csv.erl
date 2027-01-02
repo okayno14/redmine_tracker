@@ -92,18 +92,41 @@ export_(Map) ->
     TaskBin = Task,
     TsBeginBin = datetime:to_binary(TsBegin),
     TsEndBin = datetime:to_binary(TsEnd),
-    %% TODO если есть ',' или '"', то надо сделать экранирование
-    DescBin = Desc,
+    DescBin = escape_binary_string(Desc),
     <<
         IDBin/binary, ",",
-        "\"", ProjectID/binary, "\"", ",",
-        "\"", TaskBin/binary, "\"", ",",
+        ProjectID/binary, ",",
+        TaskBin/binary, ",",
         Activity/binary,",",
-        "\"", TsBeginBin/binary, "\"", ",",
-        "\"", TsEndBin/binary, "\"", ",",
-        "\"", DescBin/binary, "\"", ",",
+        TsBeginBin/binary, ",",
+        TsEndBin/binary, ",",
+        DescBin/binary, ",",
         StateBin/binary
     >>.
+
+escape_binary_string(Bin) ->
+    X = 'to_escape?'(Bin),
+    X2 = replace_double_quote(X),
+    X3 = surround_with_double_quote(X2),
+    either:extract(X3).
+
+'to_escape?'(Bin) ->
+    {ok, MP} = re:compile(",|\n|\r\n"),
+    case re:run(Bin, MP) of
+        nomatch -> either:left(Bin);
+        _ -> either:right(Bin)
+    end.
+
+replace_double_quote(X) ->
+    either:map(
+        X,
+        fun(Bin) ->
+            binary:replace(Bin, <<"\"">>, <<"\"\"">>, [global])
+        end
+    ).
+
+surround_with_double_quote(X) ->
+    either:map(X, fun(Bin) -> <<"\"", Bin/binary, "\"">> end).
 %%--------------------------------------------------------------------
 
 %%--------------------------------------------------------------------
@@ -491,7 +514,7 @@ parse_records_4_test() ->
 
 to_csv_test() ->
     ?assertEqual(
-        <<"1,\"Redmine Tracker\",\"228\",Code,\"2026-02-25 22:42:00\",\"2026-02-25 22:50:00\",\"tested csv-export\",tracking\n">>,
+        <<"1,Redmine Tracker,228,Code,2026-02-25 22:42:00,2026-02-25 22:50:00,tested csv-export,tracking\n">>,
         export([
             track:to_map(
                 track:make(
@@ -502,6 +525,78 @@ to_csv_test() ->
                     {{2026, 02, 25}, {22, 42, 00}},
                     {{2026, 02, 25}, {22, 50, 00}},
                     <<"tested csv-export">>
+                )
+            )
+        ])
+    ).
+
+to_csv_2_test() ->
+    ?assertEqual(
+        <<"1,Redmine Tracker,228,Code,2026-02-25 22:42:00,2026-02-25 22:50:00,\"some action a, some action b\",tracking\n">>,
+        export([
+            track:to_map(
+                track:make(
+                    1,
+                    <<"Redmine Tracker">>,
+                    {1, <<"Code">>},
+                    <<"228">>,
+                    {{2026, 02, 25}, {22, 42, 00}},
+                    {{2026, 02, 25}, {22, 50, 00}},
+                    <<"some action a, some action b">>
+                )
+            )
+        ])
+    ).
+
+to_csv_3_test() ->
+    ?assertEqual(
+        <<"1,Redmine Tracker,228,Code,2026-02-25 22:42:00,2026-02-25 22:50:00,did \"some action\",tracking\n">>,
+        export([
+            track:to_map(
+                track:make(
+                    1,
+                    <<"Redmine Tracker">>,
+                    {1, <<"Code">>},
+                    <<"228">>,
+                    {{2026, 02, 25}, {22, 42, 00}},
+                    {{2026, 02, 25}, {22, 50, 00}},
+                    <<"did \"some action\"">>
+                )
+            )
+        ])
+    ).
+
+to_csv_4_test() ->
+    ?assertEqual(
+        <<"1,Redmine Tracker,228,Code,2026-02-25 22:42:00,2026-02-25 22:50:00,\"a, \"\"b\"\", c\",tracking\n">>,
+        export([
+            track:to_map(
+                track:make(
+                    1,
+                    <<"Redmine Tracker">>,
+                    {1, <<"Code">>},
+                    <<"228">>,
+                    {{2026, 02, 25}, {22, 42, 00}},
+                    {{2026, 02, 25}, {22, 50, 00}},
+                    <<"a, \"b\", c">>
+                )
+            )
+        ])
+    ).
+
+to_csv_5_test() ->
+    ?assertEqual(
+        <<"1,Redmine Tracker,228,Code,2026-02-25 22:42:00,2026-02-25 22:50:00,\"a\nb\nc\",tracking\n">>,
+        export([
+            track:to_map(
+                track:make(
+                    1,
+                    <<"Redmine Tracker">>,
+                    {1, <<"Code">>},
+                    <<"228">>,
+                    {{2026, 02, 25}, {22, 42, 00}},
+                    {{2026, 02, 25}, {22, 50, 00}},
+                    <<"a\nb\nc">>
                 )
             )
         ])
