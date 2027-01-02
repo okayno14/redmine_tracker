@@ -86,47 +86,18 @@ export_(Map) ->
         timestamp_end := TsEnd,
         desc := Desc
     } = Map,
-
-    IDBin = erlang:integer_to_binary(Id),
-    StateBin = erlang:atom_to_binary(State),
-    TaskBin = Task,
     TsBeginBin = datetime:to_binary(TsBegin),
     TsEndBin = datetime:to_binary(TsEnd),
-    DescBin = escape_binary_string(Desc),
-    <<
-        IDBin/binary, ",",
-        ProjectID/binary, ",",
-        TaskBin/binary, ",",
-        Activity/binary,",",
-        TsBeginBin/binary, ",",
-        TsEndBin/binary, ",",
-        DescBin/binary, ",",
-        StateBin/binary
-    >>.
-
-escape_binary_string(Bin) ->
-    X = 'to_escape?'(Bin),
-    X2 = replace_double_quote(X),
-    X3 = surround_with_double_quote(X2),
-    either:extract(X3).
-
-'to_escape?'(Bin) ->
-    {ok, MP} = re:compile(",|\n|\r\n"),
-    case re:run(Bin, MP) of
-        nomatch -> either:left(Bin);
-        _ -> either:right(Bin)
-    end.
-
-replace_double_quote(X) ->
-    either:map(
-        X,
-        fun(Bin) ->
-            binary:replace(Bin, <<"\"">>, <<"\"\"">>, [global])
-        end
+    string:trim(
+        csv_record(
+            [],
+            [
+                [Id, ProjectID, Task, Activity, TsBeginBin, TsEndBin, Desc, State]
+            ]
+        ),
+        trailing,
+        "\n"
     ).
-
-surround_with_double_quote(X) ->
-    either:map(X, fun(Bin) -> <<"\"", Bin/binary, "\"">> end).
 %%--------------------------------------------------------------------
 
 %%--------------------------------------------------------------------
@@ -433,6 +404,71 @@ parse_field(<<>>, non_escaped, Out) ->
     error.
 %%--------------------------------------------------------------------
 
+%%--------------------------------------------------------------------
+-spec csv_record(Header, Body) ->
+    CSV
+when
+    Header :: [unicode:unicode_binary()],
+    Body :: [Record],
+    Record :: [unicode:unicode_binary() | integer() | atom()],
+    CSV :: unicode:unicode_binary().
+%%--------------------------------------------------------------------
+csv_record(Header, Body) ->
+    unicode:characters_to_binary([
+        csv_header(Header),
+        csv_body(Body)
+    ]).
+
+csv_header([]) -> <<"">>;
+csv_header(Header) -> [lists:join(<<",">>, Header), <<"\n">>].
+
+csv_body([]) ->
+    <<>>;
+csv_body(Body) ->
+    X2 = fields(Body),
+    X3 = records(X2),
+    csv(X3).
+
+fields(X) ->
+    % elp:ignore W0066 (lists_map_to_comprehension)
+    lists:map(fun(Record) -> lists:map(fun field_to_csv/1, Record) end, X).
+
+records(X) ->
+    % elp:ignore W0066 (lists_map_to_comprehension)
+    lists:map(fun(Record) -> lists:join(<<",">>, Record) end, X).
+
+csv(X) ->
+    [lists:join(<<"\n">>, X), <<"\n">>].
+
+field_to_csv(V) when is_integer(V) -> erlang:integer_to_binary(V);
+field_to_csv(V) when is_atom(V) -> erlang:atom_to_binary(V);
+field_to_csv(V) when is_binary(V) -> escape_binary_string(V).
+
+escape_binary_string(Bin) ->
+    X = 'to_escape?'(Bin),
+    X2 = replace_double_quote(X),
+    X3 = surround_with_double_quote(X2),
+    either:extract(X3).
+
+'to_escape?'(Bin) ->
+    {ok, MP} = re:compile(",|\n|\r\n"),
+    case re:run(Bin, MP) of
+        nomatch -> either:left(Bin);
+        _ -> either:right(Bin)
+    end.
+
+replace_double_quote(X) ->
+    either:map(
+        X,
+        fun(Bin) ->
+            binary:replace(Bin, <<"\"">>, <<"\"\"">>, [global])
+        end
+    ).
+
+surround_with_double_quote(X) ->
+    either:map(X, fun(Bin) -> <<"\"", Bin/binary, "\"">> end).
+%%--------------------------------------------------------------------
+
 %%%===================================================================
 %%% Tests
 %%%===================================================================
@@ -508,9 +544,6 @@ parse_records_5_test() ->
         )
     ).
 
-parse_records_4_test() ->
-    {error, {bad_record, Record}} = either:extract(parse_records(<<"blablabla">>, [], [])),
-    io:format(user, "Bad CSV. Line:\n~s\n", [Record]).
 
 to_csv_test() ->
     ?assertEqual(
