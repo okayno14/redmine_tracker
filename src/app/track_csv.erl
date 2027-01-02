@@ -168,7 +168,7 @@ from_csv(CSV, Activities) ->
                                     either:cata(
                                         from_csv_(RecordParsed, Activities),
                                         fun({error, Reason}) ->
-                                            Line = unicode:characters_to_binary(RecordParsed),
+                                            Line = csv_record([], [RecordParsed]),
                                             {error, {Reason, Line}}
                                         end,
                                         fun(Map) -> [Map | Acc] end
